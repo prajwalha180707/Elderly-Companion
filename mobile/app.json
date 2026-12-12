@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "Elderly Companion",
+    "slug": "elderly-companion",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "elderlycompanion",
+    "userInterfaceStyle": "automatic",
+    "plugins": [
+      "expo-router",
+      [
+        "expo-notifications",
+        {
+          "enableRemoteNotifications": false
+        }
+      ],
+      "expo-secure-store"
+    ],
+    "android": {
+      "package": "com.elderlycompanion.app"
+    }
+  }
+}

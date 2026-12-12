@@ -1,0 +1,13 @@
+node_modules/
+.env
+.env.local
+.expo/
+.expo-shared/
+dist/
+build/
+.next/
+web-build/
+*.tsbuildinfo
+*.log
+__pycache__/
+*.pyc

@@ -1,0 +1,356 @@
+@import "tailwindcss";
+
+/*
+  Elderly Companion design tokens.
+
+  Two independent choices drive the palette:
+
+  1. A colour theme (Teal & Sage, Ocean Blue, Warm Sand, Forest Green). Each
+     theme only redefines the ``--palette-*`` variables, so a theme change can
+     never touch the logo or brand identity — the official Elderly Companion
+     logo is an SVG that carries its own colours.
+  2. An interface brightness. The ``--ui-dim`` variable is set by the
+     accessibility provider and mixes a little black into the *surfaces* only
+     (canvas, cards, secondary panels). Text, borders and accents keep their
+     full contrast, so the interface dims without reducing readability.
+
+  Utilities such as ``bg-surface`` or ``text-ink`` read the mapped
+  ``--color-*`` variables, so switching a data attribute repaints the whole
+  application without regenerating CSS.
+*/
+
+@theme {
+  --font-sans: "Noto Sans", "Noto Sans Kannada", "Noto Sans Devanagari",
+    "Segoe UI", system-ui, -apple-system, sans-serif;
+
+  /* Fallbacks for the default Teal & Sage theme. The unlayered :root block
+     below maps every one of these through the active palette. */
+  --color-canvas: #f5f7f5;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f1f6f3;
+  --color-ink: #26332d;
+  --color-muted: #44544c;
+  --color-line: #d4e1da;
+  --color-line-strong: #93aaa1;
+
+  --color-brand: #287d78;
+  --color-brand-strong: #205d59;
+  --color-brand-ink: #ffffff;
+  --color-brand-soft: #e8f3ef;
+  --color-brand-soft-ink: #1b4a47;
+
+  --color-accent: #205d59;
+  --color-accent-strong: #174744;
+  --color-accent-ink: #ffffff;
+  --color-accent-soft: #e8f3ef;
+  --color-accent-soft-ink: #1b4a47;
+
+  --color-sage: #a9c9b5;
+  --color-sage-soft: #f1f6f3;
+
+  --color-focus: #174744;
+  --color-danger: #b42318;
+  --color-danger-strong: #8f1d13;
+  --color-danger-soft: #fef3f2;
+  --color-success: #1e6b4f;
+  --color-success-soft: #ecfdf3;
+  --color-warning: #8a5a00;
+  --color-warning-soft: #fff7e6;
+
+  --radius-card: 1.25rem;
+  --radius-control: 0.75rem;
+
+  --shadow-card: 0 1px 2px rgba(38, 51, 45, 0.05),
+    0 8px 22px -18px rgba(38, 51, 45, 0.35);
+  --shadow-raised: 0 2px 5px rgba(38, 51, 45, 0.06),
+    0 18px 36px -26px rgba(38, 51, 45, 0.4);
+}
+
+/*
+  --ui-dim is how much black is mixed into surfaces: 0% at 100% brightness,
+  25% at 50% brightness. Text keeps its full colour, so contrast stays high.
+
+  Teal & Sage is the official default palette and also the :root fallback, so
+  the application looks correct before any preference is applied.
+*/
+:root {
+  /* Fraction of each surface colour kept after dimming (100% = no dimming). */
+  --ui-keep: calc(100% - var(--ui-dim, 0%));
+
+  --palette-canvas: #f5f7f5;
+  --palette-surface: #ffffff;
+  --palette-surface-muted: #f1f6f3;
+  --palette-ink: #26332d;
+  --palette-muted: #44544c;
+  --palette-line: #d4e1da;
+  --palette-line-strong: #93aaa1;
+  --palette-brand: #287d78;
+  --palette-brand-strong: #205d59;
+  --palette-brand-ink: #ffffff;
+  --palette-brand-soft: #e8f3ef;
+  --palette-brand-soft-ink: #1b4a47;
+  --palette-accent: #205d59;
+  --palette-accent-strong: #174744;
+  --palette-accent-ink: #ffffff;
+  --palette-accent-soft: #e8f3ef;
+  --palette-accent-soft-ink: #1b4a47;
+  --palette-sage: #a9c9b5;
+  --palette-sage-soft: #f1f6f3;
+  --palette-focus: #174744;
+}
+
+/*
+  Theme palettes. The selector matches any element carrying the attribute, so
+  the theme picker can render a live colour preview by setting data-theme on a
+  swatch without duplicating the palette in TypeScript.
+*/
+[data-theme="ocean_blue"] {
+  --palette-canvas: #f4f7fb;
+  --palette-surface: #ffffff;
+  --palette-surface-muted: #eef4fb;
+  --palette-ink: #1c2b3a;
+  --palette-muted: #3d5162;
+  --palette-line: #cfdcea;
+  --palette-line-strong: #8aa6c0;
+  --palette-brand: #2563a8;
+  --palette-brand-strong: #1b4a7f;
+  --palette-brand-ink: #ffffff;
+  --palette-brand-soft: #e6f0fa;
+  --palette-brand-soft-ink: #163f6d;
+  --palette-accent: #1b4a7f;
+  --palette-accent-strong: #12365f;
+  --palette-accent-ink: #ffffff;
+  --palette-accent-soft: #e6f0fa;
+  --palette-accent-soft-ink: #163f6d;
+  --palette-sage: #a7c4de;
+  --palette-sage-soft: #eef4fb;
+  --palette-focus: #12365f;
+}
+
+[data-theme="warm_sand"] {
+  --palette-canvas: #faf6f0;
+  --palette-surface: #ffffff;
+  --palette-surface-muted: #f6efe4;
+  --palette-ink: #3a2f22;
+  --palette-muted: #6a5a45;
+  --palette-line: #e4d8c6;
+  --palette-line-strong: #bfa98c;
+  --palette-brand: #9c5f1f;
+  --palette-brand-strong: #7a4913;
+  --palette-brand-ink: #ffffff;
+  --palette-brand-soft: #f7ecdc;
+  --palette-brand-soft-ink: #633a11;
+  --palette-accent: #7a4913;
+  --palette-accent-strong: #5c370e;
+  --palette-accent-ink: #ffffff;
+  --palette-accent-soft: #f7ecdc;
+  --palette-accent-soft-ink: #633a11;
+  --palette-sage: #d8c3a0;
+  --palette-sage-soft: #f6efe4;
+  --palette-focus: #5c370e;
+}
+
+[data-theme="forest_green"] {
+  --palette-canvas: #f3f7f2;
+  --palette-surface: #ffffff;
+  --palette-surface-muted: #eaf2e7;
+  --palette-ink: #22301f;
+  --palette-muted: #44523f;
+  --palette-line: #cddfc6;
+  --palette-line-strong: #8fb086;
+  --palette-brand: #2b7235;
+  --palette-brand-strong: #1f5527;
+  --palette-brand-ink: #ffffff;
+  --palette-brand-soft: #e6f2e4;
+  --palette-brand-soft-ink: #1d4a23;
+  --palette-accent: #1f5527;
+  --palette-accent-strong: #163f1c;
+  --palette-accent-ink: #ffffff;
+  --palette-accent-soft: #e6f2e4;
+  --palette-accent-soft-ink: #1d4a23;
+  --palette-sage: #a9c9a0;
+  --palette-sage-soft: #eaf2e7;
+  --palette-focus: #163f1c;
+}
+
+/*
+  Map palette variables to the semantic colour tokens. Surfaces are mixed with
+  black by --ui-dim so only backgrounds dim; text, borders and accents do not.
+  This block is unlayered, so it wins over the layered @theme defaults.
+*/
+:root {
+  --color-canvas: color-mix(in srgb, var(--palette-canvas) var(--ui-keep), #000);
+  --color-surface: color-mix(in srgb, var(--palette-surface) var(--ui-keep), #000);
+  --color-surface-muted: color-mix(
+    in srgb,
+    var(--palette-surface-muted) var(--ui-keep),
+    #000
+  );
+  --color-brand-soft: color-mix(in srgb, var(--palette-brand-soft) var(--ui-keep), #000);
+  --color-accent-soft: color-mix(
+    in srgb,
+    var(--palette-accent-soft) var(--ui-keep),
+    #000
+  );
+  --color-sage-soft: color-mix(in srgb, var(--palette-sage-soft) var(--ui-keep), #000);
+
+  --color-ink: var(--palette-ink);
+  --color-muted: var(--palette-muted);
+  --color-line: var(--palette-line);
+  --color-line-strong: var(--palette-line-strong);
+  --color-brand: var(--palette-brand);
+  --color-brand-strong: var(--palette-brand-strong);
+  --color-brand-ink: var(--palette-brand-ink);
+  --color-brand-soft-ink: var(--palette-brand-soft-ink);
+  --color-accent: var(--palette-accent);
+  --color-accent-strong: var(--palette-accent-strong);
+  --color-accent-ink: var(--palette-accent-ink);
+  --color-accent-soft-ink: var(--palette-accent-soft-ink);
+  --color-sage: var(--palette-sage);
+  --color-focus: var(--palette-focus);
+}
+
+/*
+  High contrast keeps the chosen theme's accent hue but forces text, borders
+  and surfaces to maximum contrast, so it works with every theme.
+*/
+html[data-contrast="high"] {
+  --palette-canvas: #ffffff;
+  --palette-surface: #ffffff;
+  --palette-surface-muted: #ffffff;
+  --palette-ink: #000000;
+  --palette-muted: #1a1a1a;
+  --palette-line: #000000;
+  --palette-line-strong: #000000;
+  --palette-brand-ink: #ffffff;
+  --palette-brand-soft: #ffffff;
+  --palette-brand-soft-ink: #000000;
+  --palette-accent-ink: #ffffff;
+  --palette-accent-soft: #ffffff;
+  --palette-accent-soft-ink: #000000;
+  --palette-sage: #000000;
+  --palette-sage-soft: #ffffff;
+  --palette-focus: #0040c0;
+
+  --color-danger: #000000;
+  --color-danger-strong: #000000;
+  --color-danger-soft: #ffffff;
+  --color-success: #000000;
+  --color-success-soft: #ffffff;
+  --color-warning: #000000;
+  --color-warning-soft: #ffffff;
+  --shadow-card: none;
+  --shadow-raised: none;
+}
+
+@layer base {
+  /*
+    18px base size. The text-size preference writes an inline font-size that
+    scales this base between 80% and 150%, so every rem-based size — headings,
+    paragraphs, labels, buttons and spacing — grows together.
+  */
+  html {
+    font-size: 112.5%;
+  }
+
+  body {
+    min-height: 100dvh;
+    font-family: var(--font-sans);
+    @apply bg-canvas text-ink antialiased;
+    background-image: none;
+    /* Long words wrap instead of forcing horizontal scrolling at 150% text. */
+    overflow-wrap: anywhere;
+  }
+
+  /* Decorative media never forces the layout wider than the viewport. */
+  img,
+  svg {
+    max-width: 100%;
+  }
+
+  a {
+    text-underline-offset: 0.2em;
+  }
+
+  /* One visible focus style for links, buttons and form controls. */
+  :focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 3px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/*
+  Live theme preview. The swatch element carries its own data-theme attribute,
+  so the palette variables below resolve to that theme's colours without
+  duplicating the palette in TypeScript.
+*/
+.theme-swatch {
+  background: linear-gradient(
+    135deg,
+    var(--palette-brand) 0 55%,
+    var(--palette-canvas) 55% 100%
+  );
+}
+
+/*
+  Large, easy-to-grab slider used by the text-size and brightness controls.
+  A big thumb and a thick track keep the control comfortable for elderly users.
+*/
+.range-input {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 2.25rem;
+  background: transparent;
+  cursor: pointer;
+}
+
+.range-input::-webkit-slider-runnable-track {
+  height: 0.75rem;
+  border-radius: 999px;
+  background: var(--color-line-strong);
+}
+
+.range-input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 2rem;
+  height: 2rem;
+  margin-top: -0.625rem;
+  border-radius: 999px;
+  background: var(--color-brand);
+  border: 3px solid var(--color-surface);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+.range-input::-moz-range-track {
+  height: 0.75rem;
+  border-radius: 999px;
+  background: var(--color-line-strong);
+}
+
+.range-input::-moz-range-thumb {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  background: var(--color-brand);
+  border: 3px solid var(--color-surface);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+.range-input:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
+  border-radius: 999px;
+}

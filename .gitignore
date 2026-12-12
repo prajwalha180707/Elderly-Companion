@@ -1,0 +1,54 @@
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editors
+.vscode/
+.idea/
+*.swp
+
+# Environment files (keep the examples)
+.env
+.env.*
+!.env.example
+*.local
+
+# Node / Expo / Web build artifacts
+node_modules/
+.expo/
+.expo-shared/
+dist/
+build/
+.next/
+coverage/
+web-build/
+*.tsbuildinfo
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Native build output (Expo prebuild)
+android/
+ios/
+*.jks
+*.keystore
+*.mobileprovision
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+
+# Local databases and logs
+*.sqlite3
+*.db
+*.log
