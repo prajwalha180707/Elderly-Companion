@@ -1,6 +1,6 @@
 """Publish the first localized digital-literacy catalogue.
 
-Revision ID: 0010_published_learning_catalogue
+Revision ID: 0010_learning_catalogue
 Revises: 0009_service_translations
 """
 
@@ -10,7 +10,7 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0010_published_learning_catalogue"
+revision: str = "0010_learning_catalogue"
 down_revision: str | None = "0009_service_translations"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None

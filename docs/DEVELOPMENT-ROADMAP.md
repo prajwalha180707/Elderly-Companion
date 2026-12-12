@@ -168,7 +168,7 @@ mobile. Every control changes the running application and persists.
 - Public catalogue APIs accept `locale=en|hi|kn` and return requested/resolved
   locale metadata. They fall back to English translation, then canonical text;
   canonical fallback reports a null resolved locale.
-- Migration `0010_published_learning_catalogue` adds authored EN/HI/KN content:
+- Migration `0010_learning_catalogue` adds authored EN/HI/KN content:
   8 topics, 5 beginner courses, 32 lessons and one fictional quiz simulation.
   It does not create learner accounts or progress.
 - Web and Mobile load categories, published courses and lessons from the public

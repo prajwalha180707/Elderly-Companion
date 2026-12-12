@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
+from alembic.script import ScriptDirectory
 from sqlalchemy import create_engine, inspect
 from sqlalchemy import text
 
@@ -68,6 +69,17 @@ def alembic_config() -> Config:
     config = Config(str(BACKEND_DIR / "alembic.ini"))
     config.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
     return config
+
+
+def test_revision_identifiers_fit_alembic_version_column() -> None:
+    scripts = ScriptDirectory.from_config(alembic_config())
+    oversized = [
+        script.revision
+        for script in scripts.walk_revisions()
+        if len(script.revision) > 32
+    ]
+
+    assert oversized == []
 
 
 @pytest.fixture()

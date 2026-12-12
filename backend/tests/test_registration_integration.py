@@ -80,7 +80,7 @@ def test_registration_persists_secure_account_and_supports_login_and_profile(
     with engine.connect() as connection:
         assert inspect(connection).get_table_names()
         revision = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-        assert revision == "0010_published_learning_catalogue"
+        assert revision == "0010_learning_catalogue"
     with Session(engine) as session:
         user = session.scalar(select(User).where(User.email == response_body["email"]))
         assert user is not None

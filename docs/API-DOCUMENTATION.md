@@ -295,7 +295,7 @@ a Hindi request served by English translation includes
 `{"requested_locale":"hi","resolved_locale":"en","is_fallback":true}`.
 Unsupported locales return the standard 422 `validation_error` envelope.
 
-Migration `0010_published_learning_catalogue` adds authored, published learning
+Migration `0010_learning_catalogue` adds authored, published learning
 content: 8 categories, 5 beginner courses, 32 lessons and one fictional
 digital-safety quiz simulation, with EN/HI/KN translations. It creates no learner
 accounts or progress records. Category responses include `course_count` and
