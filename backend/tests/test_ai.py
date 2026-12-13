@@ -280,6 +280,25 @@ def test_unsupported_provider_returns_503(
     assert_error(response, 503, "ai_provider_unsupported")
 
 
+def test_gemini_alias_builds_openai_compatible_provider() -> None:
+    """Gemini is served through Google's OpenAI-compatible endpoint."""
+    from app.ai.factory import build_provider
+    from app.ai.openai_compatible import OpenAICompatibleProvider
+
+    settings = Settings(
+        ai_provider="gemini",
+        ai_api_key="test-key",
+        ai_model="gemini-flash-lite-latest",
+        ai_base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+    )
+
+    provider = build_provider(settings)
+
+    assert isinstance(provider, OpenAICompatibleProvider)
+    assert provider.name == "gemini"
+    assert provider.model == "gemini-flash-lite-latest"
+
+
 # --- Rate limiting ----------------------------------------------------------
 
 

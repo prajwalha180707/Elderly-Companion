@@ -4,13 +4,21 @@ export type Contrast = 'standard' | 'high';
 export type VoiceSpeed = 'slow' | 'normal';
 
 /** Colour themes. Teal & Sage is the official Elderly Companion default. */
-export type Theme = 'teal_sage' | 'ocean_blue' | 'warm_sand' | 'forest_green';
+export type Theme =
+  | 'teal_sage'
+  | 'ocean_blue'
+  | 'warm_sand'
+  | 'forest_green'
+  | 'black_white'
+  | 'lavender_calm';
 
 export const THEMES: readonly Theme[] = [
   'teal_sage',
   'ocean_blue',
   'warm_sand',
   'forest_green',
+  'black_white',
+  'lavender_calm',
 ];
 
 /** Narrow an arbitrary string to a supported theme. */

@@ -50,12 +50,24 @@ class LessonRead(ORMModel):
     title: str
     summary: str | None
     content: str
+    steps: list[str]
     estimated_minutes: int
     sort_order: int
     is_published: bool
     requested_locale: LearningLocale
     resolved_locale: LearningLocale | None
     is_fallback: bool
+
+
+class LearningResourceRead(BaseModel):
+    name: str
+    kind: Literal["application", "website"]
+    icon: str
+    description: str
+    app_url: str | None
+    website_url: str | None
+    play_store_url: str | None
+    android_package: str | None
 
 
 class CourseEnrolmentCreate(BaseModel):
@@ -192,6 +204,7 @@ __all__ = [
     "LessonProgressUpdate",
     "LessonRead",
     "LearningLocale",
+    "LearningResourceRead",
     "PracticeAttemptCreate",
     "PracticeAttemptRead",
     "PracticeAttemptUpdate",

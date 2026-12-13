@@ -10,8 +10,10 @@ import { FormNotice } from '../components/ui/FormNotice';
 import {
   ChatIcon,
   ClockIcon,
+  CopyIcon,
   MicIcon,
   ShieldIcon,
+  SpeakerIcon,
   UserIcon,
 } from '../components/ui/icons';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -28,6 +30,13 @@ import {
   deleteSavedConversation,
   type SavedConversation,
 } from '../services/ai';
+import {
+  createSpeechRecognizer,
+  isBraveBrowser,
+  isSpeechRecognitionSupported,
+  type SpeechErrorCode,
+  type SpeechRecognizer,
+} from '../services/speech';
 
 type ChatMessage = {
   id: string;
@@ -53,6 +62,48 @@ const SPEECH_LANGUAGES: Record<Language, string> = {
   kn: 'kn-IN',
 };
 
+/**
+ * Shared look for the actions under an answer. Both are real buttons with a
+ * large touch target, a visible hover/focus state and no decorative underline.
+ */
+const ANSWER_ACTION_CLASS =
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-control border-2 border-brand bg-surface px-4 py-2 text-base font-semibold text-brand transition-colors hover:bg-brand-soft';
+
+/** User-facing copy for each way microphone input can fail. */
+const SPEECH_ERROR_COPY: Record<
+  SpeechErrorCode,
+  { titleKey: TranslationKey; textKey: TranslationKey }
+> = {
+  'not-allowed': {
+    titleKey: 'ai.speechPermissionTitle',
+    textKey: 'ai.speechPermissionText',
+  },
+  'no-speech': {
+    titleKey: 'ai.speechNoSpeechTitle',
+    textKey: 'ai.speechNoSpeechText',
+  },
+  'audio-capture': {
+    titleKey: 'ai.speechAudioTitle',
+    textKey: 'ai.speechAudioText',
+  },
+  network: {
+    titleKey: 'ai.speechNetworkTitle',
+    textKey: 'ai.speechNetworkText',
+  },
+  'language-unsupported': {
+    titleKey: 'ai.speechLanguageTitle',
+    textKey: 'ai.speechLanguageText',
+  },
+  unknown: {
+    titleKey: 'ai.speechErrorTitle',
+    textKey: 'ai.speechErrorText',
+  },
+  aborted: {
+    titleKey: 'ai.speechErrorTitle',
+    textKey: 'ai.speechErrorText',
+  },
+};
+
 export function AiCompanionPage() {
   const { t, language, setLanguage } = useLanguage();
   const account = useAccount();
@@ -61,14 +112,38 @@ export function AiCompanionPage() {
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [status, setStatus] = useState<'idle' | 'sending'>('idle');
   const [errorKey, setErrorKey] = useState<TranslationKey | null>(null);
-  const [micNotice, setMicNotice] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [interimTranscript, setInterimTranscript] = useState('');
+  const [speechNotice, setSpeechNotice] = useState<{
+    titleKey: TranslationKey;
+    textKey: TranslationKey;
+  } | null>(null);
   const [speechError, setSpeechError] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copyErrorId, setCopyErrorId] = useState<string | null>(null);
   const [savedConversations, setSavedConversations] = useState<SavedConversation[]>([]);
   const [historyError, setHistoryError] = useState(false);
   const lastSentRef = useRef<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const recognizerRef = useRef<SpeechRecognizer | null>(null);
   const messageIdRef = useRef(0);
   const endRef = useRef<HTMLDivElement | null>(null);
+  const activeSpeechRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const speechRecognitionSupported =
+    typeof window !== 'undefined' && isSpeechRecognitionSupported();
 
   const speechSupported =
     typeof window !== 'undefined' &&
@@ -99,6 +174,9 @@ export function AiCompanionPage() {
   useEffect(
     () => () => {
       abortRef.current?.abort();
+      recognizerRef.current?.abort();
+      recognizerRef.current = null;
+      activeSpeechRef.current = null;
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel();
       }
@@ -126,8 +204,10 @@ export function AiCompanionPage() {
 
     setQuestion('');
     setErrorKey(null);
-    setMicNotice(false);
+    setSpeechNotice(null);
     setSpeechError(false);
+    setCopiedId(null);
+    setCopyErrorId(null);
     setStatus('sending');
     lastSentRef.current = trimmed;
 
@@ -187,6 +267,9 @@ export function AiCompanionPage() {
     }
     abortRef.current?.abort();
     abortRef.current = null;
+    recognizerRef.current?.abort();
+    recognizerRef.current = null;
+    activeSpeechRef.current = null;
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
@@ -194,8 +277,12 @@ export function AiCompanionPage() {
     setConversationId(null);
     setErrorKey(null);
     setStatus('idle');
-    setMicNotice(false);
+    setListening(false);
+    setInterimTranscript('');
+    setSpeechNotice(null);
     setSpeechError(false);
+    setCopiedId(null);
+    setCopyErrorId(null);
     setQuestion('');
     lastSentRef.current = null;
   }
@@ -206,11 +293,173 @@ export function AiCompanionPage() {
       return;
     }
     setSpeechError(false);
+    // Cancelling the previous answer fires `canceled`/`interrupted` on it.
+    // Those are normal, not failures, and must not surface as an error.
+    activeSpeechRef.current = null;
     window.speechSynthesis.cancel();
+
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = SPEECH_LANGUAGES[language];
-    utterance.onerror = () => setSpeechError(true);
-    window.speechSynthesis.speak(utterance);
+    utterance.onstart = () => {
+      if (activeSpeechRef.current === utterance) {
+        setSpeechError(false);
+      }
+    };
+    utterance.onerror = (event) => {
+      if (activeSpeechRef.current !== utterance) return;
+      if (event.error === 'canceled' || event.error === 'interrupted') return;
+      setSpeechError(true);
+    };
+    utterance.onend = () => {
+      if (activeSpeechRef.current === utterance) {
+        activeSpeechRef.current = null;
+      }
+    };
+    activeSpeechRef.current = utterance;
+    try {
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      activeSpeechRef.current = null;
+      setSpeechError(true);
+    }
+  }
+
+  async function writeToClipboard(text: string): Promise<boolean> {
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {
+      // Permission denied or an insecure context: try the older fallback.
+    }
+
+    try {
+      const field = document.createElement('textarea');
+      field.value = text;
+      field.setAttribute('readonly', '');
+      field.style.position = 'fixed';
+      field.style.top = '-1000px';
+      field.style.opacity = '0';
+      document.body.appendChild(field);
+      field.select();
+      const copied = typeof document.execCommand === 'function'
+        && document.execCommand('copy');
+      document.body.removeChild(field);
+      return copied;
+    } catch {
+      return false;
+    }
+  }
+
+  async function copyAnswer(messageId: string, text: string) {
+    setCopyErrorId(null);
+    const copied = await writeToClipboard(text);
+    if (!mountedRef.current) return;
+    if (!copied) {
+      setCopiedId(null);
+      setCopyErrorId(messageId);
+      return;
+    }
+    setCopiedId(messageId);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      copyTimerRef.current = null;
+      if (mountedRef.current) {
+        setCopiedId(null);
+      }
+    }, 2200);
+  }
+
+  function stopListening() {
+    recognizerRef.current?.stop();
+  }
+
+  function startListening() {
+    if (!speechRecognitionSupported) {
+      setSpeechNotice({
+        titleKey: 'ai.speechUnsupportedTitle',
+        textKey: 'ai.speechUnsupportedText',
+      });
+      return;
+    }
+    if (listening) {
+      stopListening();
+      return;
+    }
+
+    const recognizer = createSpeechRecognizer({
+      language: SPEECH_LANGUAGES[language],
+      handlers: {
+        onTranscript: (transcript, isFinal) => {
+          // A real transcript proves recognition is working, so any earlier
+          // warning must disappear immediately.
+          setSpeechNotice(null);
+          if (isFinal) {
+            setQuestion((previous) =>
+              previous.trim() === '' ? transcript : `${previous.trim()} ${transcript}`,
+            );
+            setInterimTranscript('');
+          } else {
+            setInterimTranscript(transcript);
+          }
+        },
+        onError: (code) => {
+          if (code === 'aborted') return;
+          if (code === 'network') {
+            // Brave exposes the API but blocks the online speech service, so
+            // a network error there is a browser limitation, not the user's
+            // internet connection.
+            void isBraveBrowser().then((brave) => {
+              if (!mountedRef.current) return;
+              setSpeechNotice(
+                brave
+                  ? {
+                      titleKey: 'ai.speechBraveTitle',
+                      textKey: 'ai.speechBraveText',
+                    }
+                  : {
+                      titleKey: 'ai.speechNetworkTitle',
+                      textKey: 'ai.speechNetworkText',
+                    },
+              );
+            });
+            return;
+          }
+          const copy = SPEECH_ERROR_COPY[code];
+          setSpeechNotice({ titleKey: copy.titleKey, textKey: copy.textKey });
+        },
+        onEnd: () => {
+          setListening(false);
+          setInterimTranscript('');
+          recognizerRef.current = null;
+        },
+      },
+    });
+
+    if (!recognizer) {
+      setSpeechNotice({
+        titleKey: 'ai.speechUnsupportedTitle',
+        textKey: 'ai.speechUnsupportedText',
+      });
+      return;
+    }
+
+    recognizerRef.current = recognizer;
+    setSpeechNotice(null);
+    setInterimTranscript('');
+    try {
+      recognizer.start();
+      setListening(true);
+    } catch {
+      recognizerRef.current = null;
+      setSpeechNotice({
+        titleKey: 'ai.speechErrorTitle',
+        textKey: 'ai.speechErrorText',
+      });
+    }
   }
 
   const isSending = status === 'sending';
@@ -310,15 +559,35 @@ export function AiCompanionPage() {
                   <div className="max-w-xl rounded-2xl rounded-tl-sm bg-brand-soft px-4 py-3 text-base leading-relaxed text-brand-soft-ink">
                     <p className="text-sm font-bold">{t('ai.assistantName')}</p>
                     <p className="mt-1 whitespace-pre-line">{message.content}</p>
-                    {speechSupported ? (
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={() => readAloud(message.content)}
-                        className="mt-2 min-h-11 text-sm font-bold text-brand underline underline-offset-4"
+                        className={ANSWER_ACTION_CLASS}
                       >
+                        <SpeakerIcon className="h-5 w-5" />
                         {t('ai.readAnswer')}
                       </button>
-                    ) : null}
+                      <button
+                        type="button"
+                        onClick={() => void copyAnswer(message.id, message.content)}
+                        aria-label={t('ai.copyAnswer')}
+                        title={t('ai.copyAnswer')}
+                        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-control border-2 border-brand bg-surface px-3 py-2 text-brand transition-colors hover:bg-brand-soft"
+                      >
+                        <CopyIcon className="h-5 w-5" />
+                      </button>
+                      {copiedId === message.id ? (
+                        <span role="status" className="text-sm font-bold text-success">
+                          {t('ai.copied')}
+                        </span>
+                      ) : null}
+                      {copyErrorId === message.id ? (
+                        <span role="alert" className="text-sm font-semibold text-danger">
+                          {t('ai.copyFailed')}
+                        </span>
+                      ) : null}
+                    </div>
                   </div>
                 </div>
               ),
@@ -350,9 +619,18 @@ export function AiCompanionPage() {
                 </div>
               </FormNotice>
             ) : null}
-            {micNotice ? (
-              <FormNotice tone="info" title={t('ai.micPreviewTitle')} className="mb-5">
-                {t('ai.micPreviewText')}
+            {speechNotice ? (
+              <FormNotice
+                tone="error"
+                title={t(speechNotice.titleKey)}
+                className="mb-5"
+              >
+                {t(speechNotice.textKey)}
+              </FormNotice>
+            ) : null}
+            {listening ? (
+              <FormNotice tone="info" title={t('ai.speechListeningTitle')} className="mb-5">
+                {t('ai.speechListeningText')}
               </FormNotice>
             ) : null}
             {speechError ? (
@@ -361,17 +639,31 @@ export function AiCompanionPage() {
               </FormNotice>
             ) : null}
 
+            {interimTranscript ? (
+              <p role="status" aria-live="polite" className="mb-3 text-base text-muted">
+                <span className="font-semibold text-ink">{t('ai.speechHeard')}: </span>
+                {interimTranscript}
+              </p>
+            ) : null}
+
             <div className="flex flex-col gap-5 sm:flex-row sm:items-end">
               <div className="flex flex-col items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setMicNotice(true)}
-                  aria-label={t('ai.mic')}
-                  className="inline-flex h-24 w-24 items-center justify-center rounded-full border-4 border-accent-soft bg-accent text-accent-ink shadow-card transition-colors hover:bg-accent-strong"
+                  onClick={startListening}
+                  aria-label={listening ? t('ai.micStop') : t('ai.mic')}
+                  aria-pressed={listening}
+                  className={
+                    listening
+                      ? 'inline-flex h-24 w-24 items-center justify-center rounded-full border-4 border-accent-soft bg-accent-strong text-accent-ink shadow-card ring-4 ring-accent-soft'
+                      : 'inline-flex h-24 w-24 items-center justify-center rounded-full border-4 border-accent-soft bg-accent text-accent-ink shadow-card transition-colors hover:bg-accent-strong'
+                  }
                 >
                   <MicIcon className="h-10 w-10" />
                 </button>
-                <span className="text-sm font-semibold text-ink">{t('ai.mic')}</span>
+                <span className="text-sm font-semibold text-ink">
+                  {listening ? t('ai.micStop') : t('ai.mic')}
+                </span>
               </div>
 
               <div className="flex-1">
@@ -381,7 +673,6 @@ export function AiCompanionPage() {
                   value={question}
                   onChange={(event) => {
                     setQuestion(event.target.value);
-                    setMicNotice(false);
                   }}
                   placeholder={t('ai.inputPlaceholder')}
                   autoComplete="off"
@@ -469,7 +760,6 @@ export function AiCompanionPage() {
                     type="button"
                     onClick={() => {
                       setQuestion(t(key));
-                      setMicNotice(false);
                     }}
                     className="w-full rounded-control border border-line bg-surface-muted px-4 py-3 text-left text-base font-medium text-ink hover:border-brand hover:bg-brand-soft"
                   >

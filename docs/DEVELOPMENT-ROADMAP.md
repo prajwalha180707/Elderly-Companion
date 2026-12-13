@@ -117,9 +117,10 @@ mobile. Every control changes the running application and persists.
   `80`–`150`, step `5`, default `100`, live percentage read-out and a reset
   control. Applies to headings, paragraphs, labels, buttons, navigation and form
   fields through the shared typography scale; 150% does not clip or overflow.
-- **Theme colour:** four selectable themes — **Teal & Sage** (official default),
-  Ocean Blue, Warm Sand, Forest Green — chosen from colour previews with a
-  selected-state indicator. Implemented as centralized tokens
+- **Theme colour:** six selectable themes — **Teal & Sage** (official default),
+  Ocean Blue, Warm Sand, Forest Green, Black & White and Lavender Calm — chosen
+  from colour previews with a selected-state indicator. Implemented as
+  centralized tokens
   (`web/src/styles/index.css` `--palette-*` per `[data-theme]`;
   `mobile/src/theme/theme.ts` `THEME_PALETTES`) resolved by one hook/provider, so
   background, navigation, buttons, cards, borders and accents all repaint with no
@@ -130,15 +131,15 @@ mobile. Every control changes the running application and persists.
   that this is an app-interface setting, not the physical display brightness.
 - **Contrast:** Standard uses the selected theme palette; High Contrast layers a
   stronger black/white + yellow palette on top of whichever theme is selected, so
-  both modes work with all four themes.
+  both modes work with all six themes.
 - **Persistence:** language, text scale, theme, brightness and contrast are stored
   locally for guests and pushed to `/api/v1/profile/preferences` for signed-in
   users, restored after login and after a refresh, and never overwritten with
   defaults on startup (only fields the server actually returns are adopted).
 - **Localization:** every new label, description and button exists in English,
   Hindi and Kannada.
-- **Tests**: backend pytest **172** passing; Web lint, typecheck, production
-  build and **131** Vitest tests passing; Mobile TypeScript and Android export
+- **Tests**: backend pytest **173** passing; Web lint, typecheck, production
+  build and **139** Vitest tests passing; Mobile TypeScript and Android export
   passing. The Expo export is a development bundle, not a signed release build.
 
 ### Digital Learning and Practice Zone UI
@@ -149,6 +150,10 @@ mobile. Every control changes the running application and persists.
   course/lesson catalogue, lesson navigation and completion.
 - Web and Mobile both provide a multilingual digital-safety quiz, a progress
   dashboard, and retryable loading/error states.
+- A per-course quiz is available inside an opened course on both platforms:
+  three questions chosen to match that course's lessons, immediate feedback with
+  an explanation after each answer, a final score, saved score history and a
+  retry. The general safety quiz remains separate.
 - Practice Zone inside Digital Learning on both platforms.
 - Six fictional simulations: railway ticket booking, UPI payment, document
   upload, WhatsApp messages, email and attachments, government application form.
@@ -171,6 +176,11 @@ mobile. Every control changes the running application and persists.
 - Migration `0010_learning_catalogue` adds authored EN/HI/KN content:
   8 topics, 5 beginner courses, 32 lessons and one fictional quiz simulation.
   It does not create learner accounts or progress.
+- Migration `0012_remaining_learning_topics` adds the three topics that
+  previously had no course content: `internet-browsing-basics`,
+  `banking-awareness` and `video-calling-social-media` (4 lessons each in EN,
+  HI and KN). Every one of the eight topics now has a published course with
+  published lessons (8 courses, 44 lessons, 132 translations).
 - Web and Mobile load categories, published courses and lessons from the public
   catalogue APIs and show loading, retryable error, honest empty and explicit
   translation-fallback states. Both provide lesson navigation, completion,
@@ -249,8 +259,11 @@ Remaining:
 
 ## Immediate next tasks
 
-1. Connect the AI Companion to a backend provider with safe tool calls and
-   speech-to-text.
+1. Supply a real `AI_API_KEY` and a device with a microphone, then verify the AI
+   Companion end to end: provider answers, speech-to-text and spoken replies.
+   Provider integration, browser STT and Android STT exist and are covered by
+   mocked/typecheck tests, but no live provider call or physical microphone test
+   has been run yet.
 2. Add a PostgreSQL integration test job.
 3. Add reminder sync and notification permissions testing on Android.
 4. Add mobile component tests and device accessibility checks.

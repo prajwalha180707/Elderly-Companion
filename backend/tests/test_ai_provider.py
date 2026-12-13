@@ -42,8 +42,10 @@ class FakeAsyncClient:
     """Context-manager stand-in for ``httpx.AsyncClient``."""
 
     response: FakeResponse = FakeResponse()
+    responses: list[FakeResponse] = []
     error: Exception | None = None
     last_request: dict[str, Any] = {}
+    calls: int = 0
 
     def __init__(self, **kwargs: Any) -> None:
         self.kwargs = kwargs
@@ -56,17 +58,23 @@ class FakeAsyncClient:
 
     async def post(self, url: str, json: dict[str, Any], headers: dict[str, str]):
         FakeAsyncClient.last_request = {"url": url, "json": json, "headers": headers}
+        FakeAsyncClient.calls += 1
         if FakeAsyncClient.error is not None:
             raise FakeAsyncClient.error
+        if FakeAsyncClient.responses:
+            return FakeAsyncClient.responses.pop(0)
         return FakeAsyncClient.response
 
 
 @pytest.fixture(autouse=True)
 def fake_http(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(openai_compatible.httpx, "AsyncClient", FakeAsyncClient)
+    monkeypatch.setattr(openai_compatible, "RETRY_DELAY_SECONDS", 0)
     FakeAsyncClient.error = None
     FakeAsyncClient.response = FakeResponse()
+    FakeAsyncClient.responses = []
     FakeAsyncClient.last_request = {}
+    FakeAsyncClient.calls = 0
 
 
 def make_provider() -> OpenAICompatibleProvider:
@@ -130,6 +138,39 @@ def test_http_error_status_maps_to_unavailable() -> None:
 
     with pytest.raises(ProviderUnavailable):
         complete()
+
+
+def test_transient_provider_error_is_retried_once() -> None:
+    FakeAsyncClient.responses = [
+        FakeResponse(status_code=503, body={"error": "overloaded"}),
+        FakeResponse(body={"choices": [{"message": {"content": "Tap the icon."}}]}),
+    ]
+
+    reply = complete()
+
+    assert reply.text == "Tap the icon."
+    assert FakeAsyncClient.calls == 2
+
+
+def test_persistent_provider_error_surfaces_after_one_retry() -> None:
+    FakeAsyncClient.responses = [
+        FakeResponse(status_code=503, body={"error": "overloaded"}),
+        FakeResponse(status_code=503, body={"error": "overloaded"}),
+    ]
+
+    with pytest.raises(ProviderUnavailable):
+        complete()
+
+    assert FakeAsyncClient.calls == 2
+
+
+def test_client_errors_are_not_retried() -> None:
+    FakeAsyncClient.response = FakeResponse(status_code=400, body={"error": "bad request"})
+
+    with pytest.raises(ProviderUnavailable):
+        complete()
+
+    assert FakeAsyncClient.calls == 1
 
 
 def test_non_json_body_maps_to_response_error() -> None:

@@ -7,7 +7,14 @@
  * to surfaces only (never the whole screen) so text stays readable.
  */
 
-export const THEMES = ['teal_sage', 'ocean_blue', 'warm_sand', 'forest_green'] as const;
+export const THEMES = [
+  'teal_sage',
+  'ocean_blue',
+  'warm_sand',
+  'forest_green',
+  'black_white',
+  'lavender_calm',
+] as const;
 export type Theme = (typeof THEMES)[number];
 
 /** Teal & Sage is the official Elderly Companion brand theme. */
@@ -59,9 +66,10 @@ export interface Palette {
 }
 
 /**
- * The four selectable themes. Each keeps a dark text colour on a light surface
+ * The six selectable themes. Each keeps a dark text colour on a light surface
  * so readable contrast is preserved; Teal & Sage uses the official brand
  * values (primary #287D78, deep #205D59, soft sage #E8F3EF, background #F5F7F5).
+ * Black & White is deliberately monochrome for people who prefer no colour.
  */
 export const THEME_PALETTES: Record<Theme, Palette> = {
   teal_sage: {
@@ -123,6 +131,38 @@ export const THEME_PALETTES: Record<Theme, Palette> = {
     primaryDeep: '#1F4B2B',
     primaryText: '#FFFFFF',
     border: '#8FAB94',
+    danger: '#B42318',
+    dangerText: '#FFFFFF',
+    success: '#1E6B4F',
+    warning: '#8A5A00',
+  },
+  black_white: {
+    bg: '#FFFFFF',
+    surface: '#FFFFFF',
+    soft: '#F2F2F2',
+    sage: '#000000',
+    text: '#000000',
+    muted: '#1F1F1F',
+    primary: '#000000',
+    primaryDeep: '#000000',
+    primaryText: '#FFFFFF',
+    border: '#000000',
+    danger: '#000000',
+    dangerText: '#FFFFFF',
+    success: '#000000',
+    warning: '#000000',
+  },
+  lavender_calm: {
+    bg: '#F7F5FB',
+    surface: '#FFFFFF',
+    soft: '#EFEAF8',
+    sage: '#C5B8DA',
+    text: '#2B2436',
+    muted: '#50465F',
+    primary: '#5F4F8A',
+    primaryDeep: '#493B6E',
+    primaryText: '#FFFFFF',
+    border: '#A798BF',
     danger: '#B42318',
     dangerText: '#FFFFFF',
     success: '#1E6B4F',

@@ -33,6 +33,8 @@ const THEME_LABEL_KEYS: Record<Theme, string> = {
   ocean_blue: 'themeOceanBlue',
   warm_sand: 'themeWarmSand',
   forest_green: 'themeForestGreen',
+  black_white: 'themeBlackWhite',
+  lavender_calm: 'themeLavenderCalm',
 };
 
 function ThemeOption({

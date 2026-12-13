@@ -213,6 +213,11 @@ safety it contains a reason code (`secret_request`, `completion_claim`,
 | 503    | `ai_provider_unsupported` | Unknown `AI_PROVIDER`                          |
 | 504    | `ai_timeout`              | Provider exceeded `AI_TIMEOUT_SECONDS`         |
 
+Provider responses that are explicitly temporary (`429`, `500`, `502`, `503`,
+`504`) are retried once after a short pause before `ai_provider_error` is
+returned, because hosted models report those under short capacity spikes.
+Client errors such as `400`/`401` are never retried.
+
 **Safety guarantees**
 
 - The assistant is instructed never to ask for OTPs, UPI PINs, banking
@@ -250,7 +255,8 @@ All routes require `Authorization: Bearer <access token>`.
 - `PATCH /api/v1/profile/preferences`: Updates supplied preference fields.
   `text_scale` is validated to `80`–`150` in steps of `5`; `brightness` to
   `50`–`100` in steps of `5`; `theme` is one of `teal_sage` (the official
-  default), `ocean_blue`, `warm_sand`, `forest_green`. Supplying `null` for any
+  default), `ocean_blue`, `warm_sand`, `forest_green`, `black_white`,
+  `lavender_calm`. Supplying `null` for any
   preference is rejected (`extra="forbid"` on unknown fields).
 
 ### Domain CRUD and catalogue endpoints
@@ -281,7 +287,8 @@ is derived as expired by clients when a pending invitation passes `expires_at`.
 Public catalogue endpoints:
 
 - `GET /api/v1/learning/categories`, `GET /api/v1/learning/courses`,
-  `GET /api/v1/learning/courses/{course_id}/lessons`, `GET /api/v1/practice/simulations`
+  `GET /api/v1/learning/courses/{course_id}/lessons`,
+  `GET /api/v1/learning/resources`, `GET /api/v1/practice/simulations`
 - `GET /api/v1/services/categories`, `GET /api/v1/services/directory`
 
 Learning and Digital Services catalogue endpoints accept the optional `locale`
@@ -290,16 +297,25 @@ requested translation when present, then an English translation, then existing
 canonical fields. Each response includes `requested_locale`, `resolved_locale`
 and `is_fallback`. `resolved_locale` is `null` when canonical fields were used,
 so clients do not mislabel untranslated content. Lesson responses include
-`content` in the same resolved language as the title and summary. For example,
+`content` and its derived numbered `steps` in the same resolved language as the
+title and summary. `steps` are extracted from, and do not replace or modify, the
+authored lesson text. For example,
 a Hindi request served by English translation includes
 `{"requested_locale":"hi","resolved_locale":"en","is_fallback":true}`.
 Unsupported locales return the standard 422 `validation_error` envelope.
 
-Migration `0010_learning_catalogue` adds authored, published learning
-content: 8 categories, 5 beginner courses, 32 lessons and one fictional
-digital-safety quiz simulation, with EN/HI/KN translations. It creates no learner
-accounts or progress records. Category responses include `course_count` and
-`lesson_count` for published content.
+`GET /api/v1/learning/resources` accepts `course_slug`, `lesson_slug` and the
+optional `locale`. It returns only curated resources relevant to that lesson;
+each includes localized descriptive text and official destinations. Android
+clients launch the installed application when available and fall back to its
+official website. No database rows are created for this static directory.
+
+Migration `0010_learning_catalogue` adds the original published catalogue:
+8 categories, 5 beginner courses and 32 lessons. Additive migration
+`0012_remaining_learning_topics` publishes 3 more courses and 12 lessons.
+Together the catalogue has 8 courses and 44 lessons with EN/HI/KN translations.
+These migrations create no learner accounts or progress records. Category
+responses include `course_count` and `lesson_count` for published content.
 
 Learning enrolments, lesson progress and practice attempts require a signed-in
 user and are scoped to that user. Both Web and Mobile support device-local guest

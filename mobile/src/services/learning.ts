@@ -36,9 +36,21 @@ export type LearningLesson = LocalizedRecord & {
   title: string;
   summary: string | null;
   content: string;
+  steps: string[];
   estimated_minutes: number;
   sort_order: number;
   is_published: boolean;
+};
+
+export type LearningResource = {
+  name: string;
+  kind: 'application' | 'website';
+  icon: string;
+  description: string;
+  app_url: string | null;
+  website_url: string | null;
+  play_store_url: string | null;
+  android_package: string | null;
 };
 
 export type LessonProgress = {
@@ -131,9 +143,23 @@ function isLesson(value: unknown): value is LearningLesson {
     && typeof value.title === 'string'
     && nullableString(value.summary)
     && typeof value.content === 'string'
+    && Array.isArray(value.steps)
+    && value.steps.every((step) => typeof step === 'string')
     && typeof value.estimated_minutes === 'number'
     && typeof value.sort_order === 'number'
     && typeof value.is_published === 'boolean';
+}
+
+function isLearningResource(value: unknown): value is LearningResource {
+  return isRecord(value)
+    && typeof value.name === 'string'
+    && (value.kind === 'application' || value.kind === 'website')
+    && typeof value.icon === 'string'
+    && typeof value.description === 'string'
+    && nullableString(value.app_url)
+    && nullableString(value.website_url)
+    && nullableString(value.play_store_url)
+    && nullableString(value.android_package);
 }
 
 async function fetchCatalogue<T>(
@@ -162,6 +188,23 @@ export function listLearningLessons(courseId: string, locale: Lang): Promise<Lea
     locale,
     isLesson,
   );
+}
+
+export async function listLessonResources(
+  courseSlug: string,
+  lessonSlug: string,
+  locale: Lang,
+): Promise<LearningResource[]> {
+  const query = new URLSearchParams({
+    course_slug: courseSlug,
+    lesson_slug: lessonSlug,
+    locale,
+  });
+  const response = await apiFetch<unknown>(`${API_V1_PREFIX}/learning/resources?${query}`);
+  if (!Array.isArray(response) || !response.every(isLearningResource)) {
+    throw new ApiError('The lesson resources response was invalid.', { code: 'invalid_response' });
+  }
+  return response;
 }
 
 export function listLessonProgress(): Promise<LessonProgress[]> {

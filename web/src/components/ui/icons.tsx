@@ -266,3 +266,24 @@ export function ClipboardIcon({ className }: IconProps) {
     </IconShell>
   );
 }
+
+/** Two overlapping sheets: the conventional "copy" symbol. */
+export function CopyIcon({ className }: IconProps) {
+  return (
+    <IconShell className={className}>
+      <rect x="8.5" y="8.5" width="11" height="12" rx="2" />
+      <path d="M15.5 5.5V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8.5a2 2 0 0 0 2 2h.5" />
+    </IconShell>
+  );
+}
+
+/** A speaker with sound waves, used for "Read aloud". */
+export function SpeakerIcon({ className }: IconProps) {
+  return (
+    <IconShell className={className}>
+      <path d="M4 9.5h3L12 5v14l-5-4.5H4a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1Z" />
+      <path d="M16 8.5a5 5 0 0 1 0 7" />
+      <path d="M18.5 6a8.5 8.5 0 0 1 0 12" />
+    </IconShell>
+  );
+}

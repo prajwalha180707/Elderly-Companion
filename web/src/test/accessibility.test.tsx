@@ -61,7 +61,7 @@ describe('accessibility preferences', () => {
       screen.getByRole('group', { name: 'Interface brightness' }),
     ).toBeInTheDocument();
     expect(withinGroup('Language').getAllByRole('radio')).toHaveLength(3);
-    expect(withinGroup('Theme colour').getAllByRole('radio')).toHaveLength(4);
+    expect(withinGroup('Theme colour').getAllByRole('radio')).toHaveLength(6);
   });
 
   it('explains every card with text that never overlaps the heading', () => {
@@ -157,6 +157,52 @@ describe('accessibility preferences', () => {
 
     expect(
       withinGroup('Theme colour').getByRole('radio', { name: /Ocean Blue/ }),
+    ).toBeChecked();
+  });
+
+  it('switches through all six colour themes', async () => {
+    const user = userEvent.setup();
+    renderApp('/settings');
+
+    const themes = [
+      ['Ocean Blue', 'ocean_blue'],
+      ['Warm Sand', 'warm_sand'],
+      ['Forest Green', 'forest_green'],
+      ['Black & White', 'black_white'],
+      ['Lavender Calm', 'lavender_calm'],
+      ['Teal & Sage', 'teal_sage'],
+    ] as const;
+
+    expect(document.documentElement.dataset.theme).toBe('teal_sage');
+    expect(
+      withinGroup('Theme colour').getByRole('radio', { name: /Teal & Sage/ }),
+    ).toBeChecked();
+
+    for (const [label, value] of themes) {
+      await user.click(
+        withinGroup('Theme colour').getByRole('radio', { name: new RegExp(label) }),
+      );
+      expect(document.documentElement.dataset.theme).toBe(value);
+      expect(window.localStorage.getItem('ec.web.theme')).toBe(value);
+    }
+  });
+
+  it('applies the Black & White theme and keeps it after reload', async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderApp('/settings');
+
+    await user.click(
+      withinGroup('Theme colour').getByRole('radio', { name: /Black & White/ }),
+    );
+
+    expect(document.documentElement.dataset.theme).toBe('black_white');
+    expect(window.localStorage.getItem('ec.web.theme')).toBe('black_white');
+
+    unmount();
+    renderApp('/settings');
+
+    expect(
+      withinGroup('Theme colour').getByRole('radio', { name: /Black & White/ }),
     ).toBeChecked();
   });
 

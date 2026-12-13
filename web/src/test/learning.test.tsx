@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -38,13 +38,13 @@ function category(locale: 'en' | 'hi' | 'kn' = 'en') {
 
 function course(
   title = 'Messaging safely',
-  options: { requested?: 'en' | 'hi' | 'kn'; resolved?: 'en' | 'hi' | 'kn' | null; fallback?: boolean } = {},
+  options: { requested?: 'en' | 'hi' | 'kn'; resolved?: 'en' | 'hi' | 'kn' | null; fallback?: boolean; slug?: string } = {},
 ) {
   const requested = options.requested ?? 'en';
   return {
     id: 'course-1',
     category_id: 'category-1',
-    slug: 'messaging-safely',
+    slug: options.slug ?? 'messaging-safely',
     title,
     description: 'Learn to send a message safely.',
     level: 'beginner',
@@ -60,7 +60,7 @@ function lesson(
   id: string,
   title: string,
   content: string,
-  options: { requested?: 'en' | 'hi' | 'kn'; resolved?: 'en' | 'hi' | 'kn' | null; fallback?: boolean } = {},
+  options: { requested?: 'en' | 'hi' | 'kn'; resolved?: 'en' | 'hi' | 'kn' | null; fallback?: boolean; steps?: string[] } = {},
 ) {
   const requested = options.requested ?? 'en';
   return {
@@ -70,6 +70,7 @@ function lesson(
     title,
     summary: 'A short lesson summary.',
     content,
+    steps: options.steps ?? [],
     estimated_minutes: 5,
     sort_order: id === 'lesson-1' ? 1 : 2,
     is_published: true,
@@ -211,6 +212,369 @@ describe('Learning catalogue interface', () => {
     await waitFor(() => {
       expect(fetchMock.mock.calls.some(([input]) => String(input).includes('locale=kn'))).toBe(true);
     });
+  });
+
+  it('saves lesson completion locally and restores it after a reload', async () => {
+    const user = userEvent.setup();
+    window.localStorage.removeItem('ec.learning.progress.v1');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('/learning/categories')) return response([category('en')]);
+        if (url.includes('/learning/courses/course-1/lessons')) {
+          return response([lesson('lesson-1', 'Open WhatsApp', 'Open the messaging app.')]);
+        }
+        return response([course()]);
+      }),
+    );
+
+    const first = renderApp('/learning');
+    expect(await screen.findByText('Open the messaging app.')).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Mark lesson complete' }));
+
+    expect(await screen.findByRole('button', { name: 'Completed' })).toBeInTheDocument();
+    const stored = JSON.parse(
+      window.localStorage.getItem('ec.learning.progress.v1') ?? '{}',
+    ) as { completedLessonIds?: string[]; startedCourseIds?: string[]; lastCourseId?: string };
+    expect(stored.completedLessonIds).toContain('lesson-1');
+    // Completing the first lesson also records the course as started.
+    expect(stored.startedCourseIds).toContain('course-1');
+    expect(stored.lastCourseId).toBe('course-1');
+
+    first.unmount();
+    renderApp('/learning');
+    expect(await screen.findByText('Open the messaging app.')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Completed' })).toBeInTheDocument();
+  });
+
+  it('offers a course quiz whose questions match the course and saves the score', async () => {
+    const user = userEvent.setup();
+    window.localStorage.removeItem('ec.learning.progress.v1');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('/learning/categories')) {
+          return response([{ ...category('en'), id: 'category-1', slug: 'digital-payments' }]);
+        }
+        if (url.includes('/learning/courses/course-upi/lessons')) {
+          return response([lesson('lesson-upi', 'Send and receive payments safely', 'Check the name before paying.')]);
+        }
+        if (url.includes('/learning/courses')) {
+          return response([
+            {
+              ...course('Digital Payments and UPI'),
+              id: 'course-upi',
+              slug: 'digital-payments-upi',
+              category_id: 'category-1',
+            },
+          ]);
+        }
+        return response([]);
+      }),
+    );
+    renderApp('/learning');
+
+    await screen.findByRole('heading', { level: 3, name: 'Digital Payments and UPI' });
+    await user.click(
+      await screen.findByText('Practise this course — 3 quick questions'),
+    );
+
+    const answers = [
+      'You do not need a UPI PIN to receive money.',
+      'Do not share it; end the call and contact the bank through an official channel.',
+      'Keep it private and end the call.',
+    ];
+
+    for (let index = 0; index < answers.length; index += 1) {
+      await user.click(await screen.findByRole('radio', { name: answers[index] }));
+      await user.click(
+        screen.getByRole('button', {
+          name: index === answers.length - 1 ? 'Finish and save score' : 'Next question',
+        }),
+      );
+    }
+
+    expect(await screen.findByText('3 of 3 correct · Score 100%')).toBeInTheDocument();
+    expect(JSON.parse(window.localStorage.getItem('ec.learning.progress.v1') ?? '{}')).toMatchObject({
+      practiceScores: [{ score: 100 }],
+    });
+  });
+
+  it('opens a topic from anywhere on its card and shows only that topic', async () => {
+    const user = userEvent.setup();
+    const phoneCategory = { ...category('en'), id: 'category-1', slug: 'smartphone-basics' };
+    const chatCategory = {
+      ...category('en'),
+      id: 'category-2',
+      slug: 'whatsapp-communication',
+      title: 'WhatsApp and Communication',
+      course_count: 1,
+      lesson_count: 1,
+    };
+    const phoneCourse = { ...course('Smartphone Basics'), slug: 'smartphone-basics' };
+    const chatCourse = {
+      ...course('WhatsApp Mastery'),
+      id: 'course-2',
+      category_id: 'category-2',
+      slug: 'whatsapp-mastery',
+    };
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('/learning/categories')) {
+          return response([phoneCategory, chatCategory]);
+        }
+        if (url.includes('/learning/courses/course-1/lessons')) {
+          return response([lesson('lesson-1', 'Open WhatsApp', 'Open the messaging app.')]);
+        }
+        if (url.includes('/learning/courses/course-2/lessons')) {
+          return response([lesson('lesson-2', 'Send a message', 'Tap the send button.')]);
+        }
+        return response([phoneCourse, chatCourse]);
+      }),
+    );
+
+    renderApp('/learning');
+    expect(await screen.findByRole('heading', { level: 3, name: 'Phone basics' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Smartphone Basics' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'WhatsApp Mastery' })).toBeInTheDocument();
+
+    // Clicking the card body (not just its button) opens the topic.
+    await user.click(screen.getByRole('heading', { level: 3, name: 'Phone basics' }));
+
+    expect(await screen.findByRole('button', { name: 'Show all courses' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Smartphone Basics' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 3, name: 'WhatsApp Mastery' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Show all courses' }));
+    expect(await screen.findByRole('heading', { level: 3, name: 'WhatsApp Mastery' })).toBeInTheDocument();
+  });
+
+  it('opens a course, steps through lessons and restores the lesson from the URL', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('/learning/categories')) return response([category('en')]);
+        if (url.includes('/learning/courses/course-1/lessons')) {
+          return response([
+            lesson('lesson-1', 'Open WhatsApp', 'Open the messaging app.'),
+            lesson('lesson-2', 'Send a message', 'Use the canonical lesson text.'),
+          ]);
+        }
+        return response([course()]);
+      }),
+    );
+
+    const first = renderApp('/learning?course=course-1');
+    expect(await screen.findByText('Open the messaging app.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Next lesson' }));
+    expect(await screen.findByText('Use the canonical lesson text.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send a message' })).toHaveAttribute('aria-pressed', 'true');
+
+    // A browser refresh keeps the same URL, so the same lesson reopens.
+    first.unmount();
+    renderApp('/learning?course=course-1&lesson=lesson-2');
+    expect(await screen.findByText('Use the canonical lesson text.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send a message' })).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(screen.getByRole('button', { name: 'Previous lesson' }));
+    expect(await screen.findByText('Open the messaging app.')).toBeInTheDocument();
+  });
+
+  it('renders localized step illustrations, read-aloud controls, and curated official app links', async () => {
+    const user = userEvent.setup();
+    const instructions = [
+      'Open WhatsApp and choose a trusted chat.',
+      'Tap Send after checking the recipient.',
+    ];
+    const app = {
+      name: 'WhatsApp',
+      kind: 'application',
+      icon: '✉',
+      description: 'Official messaging and calls.',
+      app_url: 'https://www.whatsapp.com/',
+      website_url: 'https://www.whatsapp.com/',
+      play_store_url: 'https://play.google.com/store/apps/details?id=com.whatsapp',
+      android_package: 'com.whatsapp',
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('/learning/categories')) return response([category('en')]);
+        if (url.includes('/learning/courses/course-1/lessons')) {
+          return response([
+            lesson(
+              'lesson-1',
+              'Send a message',
+              `A short introduction.\n\nSteps:\n1. ${instructions[0]}\n2. ${instructions[1]}\n\nExample: Check the result.`,
+              { steps: instructions },
+            ),
+          ]);
+        }
+        if (url.includes('/learning/resources')) return response([app]);
+        return response([course('WhatsApp Mastery', { slug: 'whatsapp-mastery' })]);
+      }),
+    );
+
+    renderApp('/learning?course=course-1');
+
+    expect(await screen.findByText('A short introduction.')).toBeInTheDocument();
+    expect(screen.getByText('Step-by-step visual guide')).toBeInTheDocument();
+    expect(screen.getByText(/Open WhatsApp and choose a trusted chat\./)).toBeInTheDocument();
+    expect(screen.getAllByRole('img', { name: /Illustration only — not a screenshot/ })).toHaveLength(2);
+    expect(await screen.findByRole('heading', { name: 'Try it yourself' })).toBeInTheDocument();
+    expect(screen.getByText('WhatsApp')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Download App' })).toHaveAttribute(
+      'href',
+      'https://play.google.com/store/apps/details?id=com.whatsapp',
+    );
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Resume' })).toBeDisabled();
+
+    await user.click(screen.getByRole('button', { name: 'Play' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'A voice for this language is not available on this device.',
+    );
+  });
+
+  it('uses the lesson language for TTS and supports pause, resume, stop, and lesson changes', async () => {
+    const user = userEvent.setup();
+    const utterances: Array<{ lang: string; voice: SpeechSynthesisVoice | null }> = [];
+    let speaking = false;
+    let paused = false;
+    class FakeLessonUtterance {
+      text: string;
+      lang = '';
+      voice: SpeechSynthesisVoice | null = null;
+      onstart: (() => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+
+      constructor(text: string) {
+        this.text = text;
+      }
+    }
+    const hindiVoice = {
+      default: false,
+      lang: 'hi-IN',
+      localService: true,
+      name: 'Hindi voice',
+      voiceURI: 'hi-IN',
+    } satisfies SpeechSynthesisVoice;
+    const synthesis = {
+      getVoices: () => [hindiVoice],
+      speak: vi.fn((utterance: FakeLessonUtterance) => {
+        utterances.push(utterance);
+        speaking = true;
+        utterance.onstart?.();
+      }),
+      cancel: vi.fn(() => {
+        speaking = false;
+        paused = false;
+      }),
+      pause: vi.fn(() => {
+        speaking = false;
+        paused = true;
+      }),
+      resume: vi.fn(() => {
+        speaking = true;
+        paused = false;
+      }),
+      get speaking() {
+        return speaking;
+      },
+      get paused() {
+        return paused;
+      },
+    };
+    vi.stubGlobal('SpeechSynthesisUtterance', FakeLessonUtterance);
+    vi.stubGlobal('speechSynthesis', synthesis);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('/learning/categories')) return response([category('hi')]);
+        if (url.includes('/learning/courses/course-1/lessons')) {
+          return response([
+            lesson('lesson-1', 'पहला पाठ', 'पहला विवरण', {
+              requested: 'hi',
+              resolved: 'hi',
+              steps: ['पहला कदम'],
+            }),
+            lesson('lesson-2', 'दूसरा पाठ', 'दूसरा विवरण', {
+              requested: 'hi',
+              resolved: 'hi',
+              steps: ['दूसरा कदम'],
+            }),
+          ]);
+        }
+        if (url.includes('/learning/resources')) return response([]);
+        return response([course('कोर्स')]);
+      }),
+    );
+
+    renderApp('/learning?course=course-1');
+    await screen.findByText('पहला विवरण');
+    await user.click(screen.getByRole('button', { name: 'Play' }));
+    expect(await screen.findByText('Playback: Playing')).toBeInTheDocument();
+    expect(utterances[0]?.lang).toBe('hi-IN');
+    expect(utterances[0]?.voice).toBe(hindiVoice);
+
+    await user.click(screen.getByRole('button', { name: 'Pause' }));
+    expect(screen.getByText('Playback: Paused')).toBeInTheDocument();
+    expect(synthesis.pause).toHaveBeenCalledOnce();
+
+    await user.click(screen.getByRole('button', { name: 'Resume' }));
+    expect(screen.getByText('Playback: Playing')).toBeInTheDocument();
+    expect(synthesis.resume).toHaveBeenCalledOnce();
+
+    await user.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(screen.getByText('Playback: Stopped')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Play' }));
+    const cancellationsBeforeNavigation = synthesis.cancel.mock.calls.length;
+    await user.click(screen.getByRole('button', { name: 'Next lesson' }));
+    expect(await screen.findByText('दूसरा विवरण')).toBeInTheDocument();
+    await act(async () => {});
+    expect(synthesis.cancel.mock.calls.length).toBeGreaterThan(cancellationsBeforeNavigation);
+  });
+
+  it('resumes at the first unfinished lesson of the last course', async () => {
+    window.localStorage.setItem(
+      'ec.learning.progress.v1',
+      JSON.stringify({
+        startedCourseIds: ['course-1'],
+        lastCourseId: 'course-1',
+        completedLessonIds: ['lesson-1'],
+        practiceScores: [],
+      }),
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('/learning/categories')) return response([category('en')]);
+        if (url.includes('/learning/courses/course-1/lessons')) {
+          return response([
+            lesson('lesson-1', 'Open WhatsApp', 'Open the messaging app.'),
+            lesson('lesson-2', 'Send a message', 'Use the canonical lesson text.'),
+          ]);
+        }
+        return response([course()]);
+      }),
+    );
+
+    renderApp('/learning');
+    expect(await screen.findByText('Use the canonical lesson text.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send a message' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('completes the safety quiz and saves a guest score locally', async () => {

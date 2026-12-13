@@ -8,8 +8,13 @@ server, ...). The endpoint is selected with ``AI_BASE_URL`` and the model with
 Sensitive values are never logged: failures log the provider name, the HTTP
 status or the exception class only. Response bodies are not written to logs
 because they may echo conversation content.
+
+A retryable provider status (429/5xx) is retried once after a short pause, since
+hosted models return those under temporary capacity pressure. Timeouts and
+connection errors surface immediately.
 """
 
+import asyncio
 import logging
 import time
 from typing import Any, Sequence
@@ -31,6 +36,13 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_CONNECT_TIMEOUT_SECONDS = 5.0
 MIN_TIMEOUT_SECONDS = 1.0
+
+#: Provider statuses that mean "try again", not "your request was wrong".
+#: Hosted models return 429/503 under temporary capacity pressure, so one
+#: short retry turns an avoidable failure into an answer.
+RETRYABLE_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
+MAX_ATTEMPTS = 2
+RETRY_DELAY_SECONDS = 0.4
 
 
 class OpenAICompatibleProvider:
@@ -78,29 +90,46 @@ class OpenAICompatibleProvider:
         )
 
         started = time.monotonic()
-        try:
-            async with httpx.AsyncClient(timeout=timeout) as client:
-                response = await client.post(
-                    f"{self._base_url}/chat/completions",
-                    json=payload,
-                    headers=headers,
+        response = None
+        for attempt in range(1, MAX_ATTEMPTS + 1):
+            try:
+                async with httpx.AsyncClient(timeout=timeout) as client:
+                    response = await client.post(
+                        f"{self._base_url}/chat/completions",
+                        json=payload,
+                        headers=headers,
+                    )
+            except httpx.TimeoutException as exc:
+                logger.warning(
+                    "AI provider %r timed out after %.1fs",
+                    self.name,
+                    time.monotonic() - started,
                 )
-        except httpx.TimeoutException as exc:
-            logger.warning(
-                "AI provider %r timed out after %.1fs",
+                raise ProviderTimeout(
+                    "The AI service took too long to answer."
+                ) from exc
+            except httpx.RequestError as exc:
+                logger.warning(
+                    "AI provider %r request failed with %s",
+                    self.name,
+                    type(exc).__name__,
+                )
+                raise ProviderUnavailable("The AI service could not be reached.") from exc
+
+            if (
+                response.status_code not in RETRYABLE_STATUS_CODES
+                or attempt == MAX_ATTEMPTS
+            ):
+                break
+            logger.info(
+                "AI provider %r returned HTTP %s; retrying once",
                 self.name,
-                time.monotonic() - started,
+                response.status_code,
             )
-            raise ProviderTimeout(
-                "The AI service took too long to answer."
-            ) from exc
-        except httpx.RequestError as exc:
-            logger.warning(
-                "AI provider %r request failed with %s",
-                self.name,
-                type(exc).__name__,
-            )
-            raise ProviderUnavailable("The AI service could not be reached.") from exc
+            await asyncio.sleep(RETRY_DELAY_SECONDS)
+
+        if response is None:  # pragma: no cover - defensive, loop always assigns
+            raise ProviderUnavailable("The AI service could not be reached.")
 
         if response.status_code >= 400:
             logger.warning(

@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderApp, withinGroup } from './utils';
@@ -6,6 +6,45 @@ import { renderApp, withinGroup } from './utils';
 afterEach(() => {
   vi.unstubAllGlobals();
 });
+
+type FakeResultItem = { transcript: string };
+type FakeResult = { 0: FakeResultItem; isFinal: boolean; length: number };
+
+class FakeSpeechRecognition {
+  static last: FakeSpeechRecognition | null = null;
+
+  lang = '';
+  continuous = true;
+  interimResults = false;
+  maxAlternatives = 1;
+  onresult: ((event: SpeechRecognitionEvent) => void) | null = null;
+  onerror: ((event: SpeechRecognitionErrorEvent) => void) | null = null;
+  onend: (() => void) | null = null;
+
+  constructor() {
+    FakeSpeechRecognition.last = this;
+  }
+
+  start() {
+    // Recognition only begins when the person presses the microphone.
+  }
+
+  stop() {
+    this.onend?.();
+  }
+
+  abort() {
+    this.onend?.();
+  }
+
+  emit(transcript: string, isFinal: boolean) {
+    const result: FakeResult = { 0: { transcript }, isFinal, length: 1 };
+    this.onresult?.({
+      resultIndex: 0,
+      results: [result],
+    } as unknown as SpeechRecognitionEvent);
+  }
+}
 
 describe('AI Companion', () => {
   it('explains what the assistant can do and warns about its limits', () => {
@@ -22,23 +61,40 @@ describe('AI Companion', () => {
     ).toBeInTheDocument();
   });
 
-  it('keeps the microphone honest while typed chat is available', async () => {
+  it('falls back to typing when the browser has no speech recognition', async () => {
     const user = userEvent.setup();
     renderApp('/ai-companion');
 
     expect(
       screen.getByRole('textbox', { name: 'Type your question' }),
     ).toBeInTheDocument();
-    expect(screen.queryByText('Voice input is not available yet')).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Start voice input' }));
 
     expect(
-      screen.getByText('Voice input is not available yet'),
+      screen.getByText('Voice input is not available in this browser'),
     ).toBeInTheDocument();
     expect(
-      screen.getByText('No microphone was opened and no audio was recorded.'),
+      screen.getByText('You can still type your question in the box below.'),
     ).toBeInTheDocument();
+  });
+
+  it('inserts a recognised phrase into the editable question box', async () => {
+    vi.stubGlobal('SpeechRecognition', FakeSpeechRecognition);
+    const user = userEvent.setup();
+    renderApp('/ai-companion');
+
+    await user.click(screen.getByRole('button', { name: 'Start voice input' }));
+
+    const recogniser = FakeSpeechRecognition.last;
+    expect(recogniser).not.toBeNull();
+    expect(recogniser?.lang).toBe('en-IN');
+
+    act(() => recogniser?.emit('How do I call my son?', true));
+
+    expect(
+      screen.getByRole('textbox', { name: 'Type your question' }),
+    ).toHaveValue('How do I call my son?');
   });
 
   it('lets the person choose the answer language', async () => {

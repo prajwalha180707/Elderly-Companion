@@ -46,12 +46,12 @@ export function Footer() {
             <p className="text-sm font-bold uppercase tracking-wide text-muted">
               {t('footer.linksLabel')}
             </p>
-            <ul className="mt-3 flex list-none flex-col gap-1 p-0">
+            <ul className="mt-3 flex list-none flex-col gap-2 p-0">
               {FOOTER_LINKS.map((link) => (
                 <li key={link.to}>
                   <Link
                     to={link.to}
-                    className="inline-flex min-h-12 items-center text-base font-semibold text-brand underline hover:text-brand-strong"
+                    className="-mx-2 inline-flex min-h-14 items-center rounded-control px-2 py-2 text-lg font-semibold text-brand underline decoration-2 underline-offset-4 hover:bg-brand-soft hover:text-brand-strong"
                   >
                     {t(link.labelKey)}
                   </Link>

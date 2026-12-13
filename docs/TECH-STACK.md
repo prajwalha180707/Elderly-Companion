@@ -56,7 +56,7 @@
 | ------------------- | --------------------------------------------------------- |
 | Integration         | Backend-only proxy to any OpenAI-compatible `POST /chat/completions` API |
 | Configuration       | `AI_PROVIDER`, `AI_MODEL`, `AI_API_KEY`, `AI_BASE_URL`, timeouts, token/context and rate limits |
-| Compatible services | OpenAI, Groq, OpenRouter, local OpenAI-compatible servers (e.g. Ollama) |
+| Compatible services | OpenAI, Google Gemini (OpenAI-compatible endpoint), Groq, OpenRouter, local OpenAI-compatible servers (e.g. Ollama) |
 | Client SDKs         | None in web or mobile; they call `POST /api/v1/ai/chat` only |
 | Speech              | Browser `speechSynthesis` (web) and `expo-speech` (mobile) for read-aloud; no STT provider |
 

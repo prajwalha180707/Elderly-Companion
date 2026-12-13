@@ -17,6 +17,7 @@ from app.schemas.learning import (
     LessonProgressRead,
     LessonProgressUpdate,
     LessonRead,
+    LearningResourceRead,
     PracticeAttemptCreate,
     PracticeAttemptRead,
     PracticeAttemptUpdate,
@@ -26,10 +27,12 @@ from app.schemas.learning import (
 from app.services.learning import (
     CourseEnrolmentService,
     LearningCatalogService,
+    extract_lesson_steps,
     localize_catalogue_record,
     LessonProgressService,
     PracticeAttemptService,
 )
+from app.services.learning_resources import lesson_resources
 
 router = APIRouter()
 
@@ -135,20 +138,37 @@ def list_lessons(
     db: Session = Depends(get_db),
 ):
     lessons = LearningCatalogService(db).published_lessons(course_id)
-    return [
-        {
+    localized_lessons = []
+    for lesson in lessons:
+        localized = localize_catalogue_record(
+            lesson, locale, ("title", "summary", "content")
+        )
+        localized_lessons.append({
             "id": lesson.id,
             "course_id": lesson.course_id,
             "slug": lesson.slug,
             "estimated_minutes": lesson.estimated_minutes,
             "sort_order": lesson.sort_order,
             "is_published": lesson.is_published,
-            **localize_catalogue_record(
-                lesson, locale, ("title", "summary", "content")
-            ),
-        }
-        for lesson in lessons
-    ]
+            **localized,
+            "steps": extract_lesson_steps(str(localized["content"])),
+        })
+    return localized_lessons
+
+
+@router.get(
+    "/learning/resources",
+    response_model=list[LearningResourceRead],
+    summary="List official resources for a learning lesson",
+    description="Returns only curated official applications and websites for the requested lesson.",
+    tags=["learning"],
+)
+def list_lesson_resources(
+    course_slug: str,
+    lesson_slug: str,
+    locale: LearningLocale = Query(default="en"),
+):
+    return lesson_resources(course_slug, lesson_slug, locale)
 
 
 @router.get(

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, View } from 'react-native';
-import * as Speech from 'expo-speech';
+import { ActivityIndicator, Alert, Linking, Platform, View } from 'react-native';
+import * as IntentLauncher from 'expo-intent-launcher';
 import { useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { AppText } from '../../src/components/AppText';
@@ -10,29 +10,34 @@ import { Screen } from '../../src/components/Screen';
 import { useAccount } from '../../src/context/AccountContext';
 import { useSettings } from '../../src/context/SettingsContext';
 import { useLearningProgress } from '../../src/hooks/useLearningProgress';
+import {
+  SAFETY_QUIZ,
+  courseQuizFor,
+  type QuizQuestion,
+} from '../../src/learning/courseQuizzes';
 import { PracticeZone } from '../../src/practice/PracticeZone';
+import { LessonStepIllustration } from '../../src/learning/LessonStepIllustration';
+import {
+  pauseLessonSpeech,
+  playLessonSpeech,
+  resumeLessonSpeech,
+  stopLessonSpeech,
+  type LessonSpeechState,
+} from '../../src/services/speech';
 import {
   listLearningCategories,
   listLearningCourses,
   listLearningLessons,
+  listLessonResources,
   type LearningCategory,
   type LearningCourse,
   type LearningLesson,
+  type LearningResource,
 } from '../../src/services/learning';
 import { useTheme } from '../../src/theme/useTheme';
 
 type Page = 'learn' | 'tutorial' | 'practice' | 'progress' | 'quiz';
 type LoadState = 'loading' | 'error' | 'ready';
-
-const SAFETY_QUIZ = [
-  { id: 'fraudCall', correct: 2 },
-  { id: 'otp', correct: 1 },
-  { id: 'upi', correct: 0 },
-  { id: 'fakeLink', correct: 2 },
-  { id: 'whatsapp', correct: 1 },
-  { id: 'browsing', correct: 0 },
-  { id: 'banking', correct: 1 },
-] as const;
 
 const CATEGORY_ICONS: Record<string, string> = {
   'smartphone-basics': '📱',
@@ -83,10 +88,14 @@ export default function Learn() {
   const [lessonsRetry, setLessonsRetry] = useState(0);
   const [selectedLessonId, setSelectedLessonId] = useState<string | null>(null);
   const [quizIndex, setQuizIndex] = useState(0);
+  const [quizQuestions, setQuizQuestions] = useState<readonly QuizQuestion[]>(SAFETY_QUIZ);
+  const [quizIsCourse, setQuizIsCourse] = useState(false);
   const [quizAnswers, setQuizAnswers] = useState<number[]>([]);
   const [quizResult, setQuizResult] = useState<number | null>(null);
   const [quizSaveError, setQuizSaveError] = useState(false);
-  const [speaking, setSpeaking] = useState(false);
+  const [speechState, setSpeechState] = useState<LessonSpeechState>('stopped');
+  const [lessonResources, setLessonResources] = useState<LearningResource[]>([]);
+  const [resourcesState, setResourcesState] = useState<LoadState>('ready');
   const catalogueRequest = useRef(0);
   const lessonsRequest = useRef(0);
 
@@ -181,11 +190,45 @@ export default function Learn() {
     };
   }, [selectedCourse?.id, settings.language, lessonsRetry]);
 
-  useEffect(() => () => {
-    void Speech.stop();
-  }, []);
-
   const selectedLesson = lessons.find((lesson) => lesson.id === selectedLessonId) ?? null;
+  useEffect(() => {
+    let active = true;
+    if (!selectedLesson || !selectedCourse) {
+      setLessonResources([]);
+      setResourcesState('ready');
+      return () => {
+        active = false;
+      };
+    }
+
+    setResourcesState('loading');
+    setLessonResources([]);
+    void listLessonResources(selectedCourse.slug, selectedLesson.slug, settings.language)
+      .then((resources) => {
+        if (!active) return;
+        setLessonResources(resources);
+        setResourcesState('ready');
+      })
+      .catch(() => {
+        if (!active) return;
+        setLessonResources([]);
+        setResourcesState('error');
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedCourse?.slug, selectedLesson?.id, selectedLesson?.slug, settings.language]);
+
+  useEffect(() => {
+    setSpeechState('stopped');
+    void stopLessonSpeech().catch(() => setSpeechState('unavailable'));
+    return () => {
+      void stopLessonSpeech(false).catch((error: unknown) => {
+        console.warn('Could not stop lesson read-aloud speech', error);
+      });
+    };
+  }, [selectedLesson?.id, settings.language]);
+
   async function markLessonCompleted() {
     if (!selectedLesson || learningProgress.savingKey === `lesson:${selectedLesson.id}`) return;
     await learningProgress.markLessonCompleted(selectedLesson.id);
@@ -199,13 +242,15 @@ export default function Learn() {
   const completionPercent = totalLessons > 0
     ? Math.min(100, Math.round((completedCount / totalLessons) * 100))
     : 0;
-  const currentQuestion = SAFETY_QUIZ[quizIndex];
+  const currentQuestion = quizQuestions[quizIndex];
   const selectedAnswer = quizAnswers[quizIndex];
-  const correctAnswers = SAFETY_QUIZ.filter(
+  const correctAnswers = quizQuestions.filter(
     (question, index) => quizAnswers[index] === question.correct,
   ).length;
 
-  function openQuiz() {
+  function openQuiz(questions: readonly QuizQuestion[] = SAFETY_QUIZ, fromCourse = false) {
+    setQuizQuestions(questions);
+    setQuizIsCourse(fromCourse);
     setQuizIndex(0);
     setQuizAnswers([]);
     setQuizResult(null);
@@ -215,11 +260,11 @@ export default function Learn() {
 
   async function advanceQuiz() {
     if (selectedAnswer === undefined || !currentQuestion) return;
-    if (quizIndex < SAFETY_QUIZ.length - 1) {
+    if (quizIndex < quizQuestions.length - 1) {
       setQuizIndex((index) => index + 1);
       return;
     }
-    const score = Math.round((correctAnswers / SAFETY_QUIZ.length) * 100);
+    const score = Math.round((correctAnswers / quizQuestions.length) * 100);
     setQuizSaveError(false);
     const saved = await learningProgress.saveScore(score);
     if (saved) setQuizResult(score);
@@ -228,28 +273,40 @@ export default function Learn() {
 
   async function readLessonAloud() {
     if (!selectedLesson) return;
-    if (speaking) {
-      await Speech.stop();
-      setSpeaking(false);
-      return;
-    }
-    const language = selectedLesson.resolved_locale === 'en'
-      ? 'en-US'
-      : selectedLesson.resolved_locale === 'hi'
-        ? 'hi-IN'
-        : selectedLesson.resolved_locale === 'kn'
-          ? 'kn-IN'
-          : undefined;
+    const language = selectedLesson.resolved_locale ?? 'en';
     const text = [selectedLesson.title, selectedLesson.summary, selectedLesson.content]
       .filter(Boolean)
       .join('. ');
-    setSpeaking(true);
-    Speech.speak(text, {
-      ...(language ? { language } : {}),
-      onDone: () => setSpeaking(false),
-      onStopped: () => setSpeaking(false),
-      onError: () => setSpeaking(false),
-    });
+    try {
+      await playLessonSpeech(text, language, setSpeechState);
+    } catch {
+      setSpeechState('unavailable');
+    }
+  }
+
+  async function handleResourceOpen(resource: LearningResource, download = false) {
+    const url = download
+      ? resource.play_store_url
+      : resource.app_url ?? resource.website_url;
+    if (!url) return;
+    try {
+      if (!download && resource.kind === 'application' && resource.android_package && Platform.OS === 'android') {
+        try {
+          await IntentLauncher.startActivityAsync('android.intent.action.MAIN', {
+            packageName: resource.android_package,
+            category: 'android.intent.category.LAUNCHER',
+          });
+          return;
+        } catch {
+          if (!resource.website_url) throw new Error('No official website fallback is available.');
+          await Linking.openURL(resource.website_url);
+          return;
+        }
+      }
+      await Linking.openURL(url);
+    } catch {
+      Alert.alert(t('learn.catalogue.resourceOpenErrorTitle'), t('learn.catalogue.resourceOpenError'));
+    }
   }
 
   if (page === 'practice') {
@@ -333,12 +390,14 @@ export default function Learn() {
   }
 
   if (page === 'quiz') {
-    const questionId = currentQuestion?.id ?? SAFETY_QUIZ[0].id;
+    const questionId = currentQuestion?.id ?? SAFETY_QUIZ[0]?.id ?? 'otp';
     const questionPath = `learn.quiz.questions.${questionId}`;
     return (
       <Screen>
         <AppText variant="title">
-          {quizResult === null ? t('learn.quiz.title') : t('learn.quiz.resultTitle')}
+          {quizResult === null
+            ? t(quizIsCourse ? 'learn.quiz.courseTitle' : 'learn.quiz.title')
+            : t('learn.quiz.resultTitle')}
         </AppText>
         <BigButton label={t('learn.back')} icon="←" variant="secondary" onPress={() => setPage('learn')} />
         {quizResult !== null ? (
@@ -346,7 +405,7 @@ export default function Learn() {
             <AppText accessibilityRole="text" style={{ marginTop: 8 }}>
               {t('learn.quiz.result', {
                 correct: String(correctAnswers),
-                total: String(SAFETY_QUIZ.length),
+                total: String(quizQuestions.length),
                 score: String(quizResult),
               })}
             </AppText>
@@ -359,16 +418,18 @@ export default function Learn() {
               label={t('learn.quiz.retry')}
               icon="↻"
               variant="secondary"
-              onPress={openQuiz}
+              onPress={() => openQuiz(quizQuestions, quizIsCourse)}
             />
           </>
         ) : (
           <>
-            <AppText style={{ marginTop: 6 }}>{t('learn.quiz.disclaimer')}</AppText>
+            <AppText style={{ marginTop: 6 }}>
+              {t(quizIsCourse ? 'learn.quiz.courseDisclaimer' : 'learn.quiz.disclaimer')}
+            </AppText>
             <AppText variant="label" style={{ marginTop: 12 }}>
               {t('learn.quiz.questionNumber', {
                 current: String(quizIndex + 1),
-                total: String(SAFETY_QUIZ.length),
+                total: String(quizQuestions.length),
               })}
             </AppText>
             <AppText variant="label" style={{ marginTop: 12 }}>{t(`${questionPath}.title`)}</AppText>
@@ -406,7 +467,7 @@ export default function Learn() {
               label={
                 learningProgress.savingKey === 'quiz'
                   ? t('learn.quiz.saving')
-                  : quizIndex === SAFETY_QUIZ.length - 1
+                  : quizIndex === quizQuestions.length - 1
                     ? t('learn.quiz.finish')
                     : t('learn.quiz.next')
               }
@@ -457,7 +518,7 @@ export default function Learn() {
       <AppText style={{ marginTop: 6 }}>{t('learn.intro')}</AppText>
       <View style={{ marginTop: 10 }}>
         <BigButton label={t('learn.progress.open')} icon="▤" variant="secondary" onPress={() => setPage('progress')} />
-        <BigButton label={t('learn.quiz.open')} icon="✓" variant="secondary" onPress={openQuiz} />
+        <BigButton label={t('learn.quiz.open')} icon="✓" variant="secondary" onPress={() => openQuiz()} />
       </View>
 
       <View style={{ marginTop: 16, borderWidth: 2, borderColor: colors.primary, borderRadius: 16, padding: 16, backgroundColor: colors.soft }}>
@@ -599,9 +660,176 @@ export default function Learn() {
                   <AppText style={{ marginTop: 4 }}>{t('learn.catalogue.duration', { minutes: String(selectedLesson.estimated_minutes) })}</AppText>
                   {fallbackMessage(selectedLesson, t) ? <AppText style={{ marginTop: 6 }}>{fallbackMessage(selectedLesson, t)}</AppText> : null}
                   {selectedLesson.summary ? <AppText variant="label" style={{ marginTop: 12 }}>{selectedLesson.summary}</AppText> : null}
-                  {selectedLesson.content.split(/\n\s*\n/).filter(Boolean).map((paragraph, index) => (
+                  <View
+                    accessibilityRole="summary"
+                    style={{
+                      marginTop: 14,
+                      borderWidth: 2,
+                      borderColor: colors.border,
+                      borderRadius: 14,
+                      padding: 12,
+                      backgroundColor: colors.soft,
+                    }}
+                  >
+                    <AppText variant="label">🔊 {t('learn.catalogue.readAloud')}</AppText>
+                    <AppText accessibilityLiveRegion="polite" style={{ marginTop: 4 }}>
+                      {t('learn.catalogue.playbackState')}: {t(`learn.catalogue.${speechState === 'unavailable' ? 'stopped' : speechState}`)}
+                    </AppText>
+                    <BigButton
+                      label={t('learn.catalogue.play')}
+                      icon="▶"
+                      variant="secondary"
+                      disabled={speechState === 'playing' || speechState === 'paused'}
+                      onPress={() => { void readLessonAloud(); }}
+                    />
+                    <BigButton
+                      label={t('learn.catalogue.pause')}
+                      icon="Ⅱ"
+                      variant="secondary"
+                      disabled={speechState !== 'playing'}
+                      onPress={() => {
+                        void pauseLessonSpeech().catch(() => setSpeechState('unavailable'));
+                      }}
+                    />
+                    <BigButton
+                      label={t('learn.catalogue.resume')}
+                      icon="▶"
+                      variant="secondary"
+                      disabled={speechState !== 'paused'}
+                      onPress={() => {
+                        void resumeLessonSpeech().catch(() => setSpeechState('unavailable'));
+                      }}
+                    />
+                    <BigButton
+                      label={t('learn.catalogue.stop')}
+                      icon="■"
+                      variant="secondary"
+                      disabled={speechState === 'stopped'}
+                      onPress={() => {
+                        void stopLessonSpeech().catch(() => setSpeechState('unavailable'));
+                      }}
+                    />
+                    {speechState === 'unavailable' ? (
+                      <AppText accessibilityRole="alert" style={{ marginTop: 4 }}>
+                        {t('learn.catalogue.speechUnavailable')}
+                      </AppText>
+                    ) : null}
+                  </View>
+                  {selectedLesson.steps.length > 0 ? (
+                    <View style={{ marginTop: 18 }}>
+                      <AppText variant="label">{t('learn.catalogue.tutorialStepsTitle')}</AppText>
+                      {selectedLesson.steps.map((instruction, index) => (
+                        <View
+                          key={`${selectedLesson.id}-step-${index + 1}`}
+                          style={{
+                            marginTop: 12,
+                            borderWidth: 2,
+                            borderColor: colors.border,
+                            borderRadius: 14,
+                            padding: 12,
+                            backgroundColor: colors.surface,
+                          }}
+                        >
+                          <LessonStepIllustration
+                            number={index + 1}
+                            instruction={instruction}
+                            label={t('learn.catalogue.illustrationLabel')}
+                          />
+                          <AppText variant="label" style={{ marginTop: 10 }}>
+                            {t('learn.catalogue.step')} {index + 1}: {instruction}
+                          </AppText>
+                          <AppText style={{ marginTop: 6 }}>
+                            {t('learn.catalogue.stepExplanation')}
+                          </AppText>
+                        </View>
+                      ))}
+                    </View>
+                  ) : null}
+                  {selectedLesson.content
+                    .split(/\n\s*\n/)
+                    .filter(Boolean)
+                    .filter((paragraph) => !/^(?:Steps|कदम|ಹಂತಗಳು)\s*:/m.test(paragraph.trim()))
+                    .map((paragraph, index) => (
                     <AppText key={`${selectedLesson.id}-${index}`} style={{ marginTop: 10 }}>{paragraph.trim()}</AppText>
                   ))}
+                  <View style={{ marginTop: 16, borderWidth: 2, borderColor: colors.border, borderRadius: 14, padding: 12 }}>
+                    <AppText variant="label">{t('learn.catalogue.commonMistakes')}</AppText>
+                    <AppText style={{ marginTop: 4 }}>{t('learn.catalogue.commonMistakesText')}</AppText>
+                  </View>
+                  <View style={{ marginTop: 10, borderWidth: 2, borderColor: colors.border, borderRadius: 14, padding: 12 }}>
+                    <AppText variant="label">{t('learn.catalogue.safetyTips')}</AppText>
+                    <AppText style={{ marginTop: 4 }}>{t('learn.catalogue.safetyTipsText')}</AppText>
+                  </View>
+                  {resourcesState === 'loading' ? (
+                    <AppText accessibilityRole="text" style={{ marginTop: 12 }}>
+                      {t('learn.catalogue.resourcesLoading')}
+                    </AppText>
+                  ) : null}
+                  {resourcesState === 'error' ? (
+                    <AppText accessibilityRole="alert" style={{ marginTop: 12 }}>
+                      {t('learn.catalogue.resourcesError')}
+                    </AppText>
+                  ) : null}
+                  {lessonResources.length > 0 ? (
+                    <View style={{ marginTop: 18 }}>
+                      <AppText variant="label">{t('learn.catalogue.tryYourself')}</AppText>
+                      {lessonResources.map((resource) => (
+                        <View
+                          key={`${resource.name}-${resource.kind}`}
+                          style={{
+                            marginTop: 10,
+                            borderWidth: 2,
+                            borderColor: colors.border,
+                            borderRadius: 14,
+                            padding: 12,
+                            backgroundColor: colors.surface,
+                          }}
+                        >
+                          <AppText variant="label">{resource.icon} {resource.name}</AppText>
+                          <AppText style={{ marginTop: 2 }}>
+                            {t(resource.kind === 'application'
+                              ? 'learn.catalogue.resourceKindApplication'
+                              : 'learn.catalogue.resourceKindWebsite')}
+                          </AppText>
+                          <AppText style={{ marginTop: 4 }}>{resource.description}</AppText>
+                          {resource.app_url || resource.website_url ? (
+                            <BigButton
+                              label={t(resource.kind === 'application'
+                                ? 'learn.catalogue.openApp'
+                                : 'learn.catalogue.openWebsite')}
+                              icon="↗"
+                              onPress={() => { void handleResourceOpen(resource); }}
+                            />
+                          ) : null}
+                          {resource.play_store_url ? (
+                            <BigButton
+                              label={t('learn.catalogue.downloadApp')}
+                              icon="↓"
+                              variant="secondary"
+                              onPress={() => { void handleResourceOpen(resource, true); }}
+                            />
+                          ) : null}
+                          {resource.website_url ? (
+                            <BigButton
+                              label={t('learn.catalogue.officialWebsite')}
+                              icon="🌐"
+                              variant="secondary"
+                              onPress={() => {
+                                const websiteUrl = resource.website_url;
+                                if (!websiteUrl) return;
+                                void Linking.openURL(websiteUrl).catch(() => {
+                                  Alert.alert(
+                                    t('learn.catalogue.resourceOpenErrorTitle'),
+                                    t('learn.catalogue.resourceOpenError'),
+                                  );
+                                });
+                              }}
+                            />
+                          ) : null}
+                        </View>
+                      ))}
+                    </View>
+                  ) : null}
                   <View style={{ marginTop: 8 }}>
                     <BigButton
                       label={t('learn.catalogue.previousLesson')}
@@ -622,12 +850,6 @@ export default function Learn() {
                       }}
                     />
                   </View>
-                  <BigButton
-                    label={speaking ? t('learn.catalogue.stopReading') : t('learn.catalogue.readAloud')}
-                    icon={speaking ? '■' : '🔊'}
-                    variant="secondary"
-                    onPress={() => { void readLessonAloud(); }}
-                  />
                   <BigButton
                     label={
                       selectedProgressCompleted
@@ -653,6 +875,17 @@ export default function Learn() {
                   {status === 'guest' ? (
                     <AppText style={{ marginTop: 8 }}>{t('learn.catalogue.guestProgressNote')}</AppText>
                   ) : null}
+                  {courseQuizFor(selectedCourse.slug) ? (
+                    <BigButton
+                      label={t('learn.quiz.courseOpen')}
+                      icon="✓"
+                      variant="secondary"
+                      onPress={() => {
+                        const questions = courseQuizFor(selectedCourse.slug);
+                        if (questions) openQuiz(questions, true);
+                      }}
+                    />
+                  ) : null}
                 </View>
               ) : null}
             </View>
@@ -675,7 +908,7 @@ export default function Learn() {
         <AppText variant="label">{t('learn.practiceEntry')}</AppText>
         <AppText style={{ marginTop: 4 }}>{t('learn.practiceEntryText')}</AppText>
         <BigButton label={t('learn.openPractice')} icon="🎯" onPress={() => setPage('practice')} />
-        <BigButton label={t('learn.quiz.open')} icon="✓" variant="secondary" onPress={openQuiz} />
+        <BigButton label={t('learn.quiz.open')} icon="✓" variant="secondary" onPress={() => openQuiz()} />
       </View>
     </Screen>
   );

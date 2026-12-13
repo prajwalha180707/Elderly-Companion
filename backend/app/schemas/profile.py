@@ -21,7 +21,14 @@ from app.schemas.auth import PreferredLanguage
 from app.schemas.common import clean_phone
 
 Gender = Literal["female", "male", "other", "prefer_not_to_say"]
-Theme = Literal["teal_sage", "ocean_blue", "warm_sand", "forest_green"]
+Theme = Literal[
+    "teal_sage",
+    "ocean_blue",
+    "warm_sand",
+    "forest_green",
+    "black_white",
+    "lavender_calm",
+]
 
 MIN_BIRTH_DATE = date(1900, 1, 1)
 

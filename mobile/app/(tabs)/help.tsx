@@ -16,12 +16,52 @@ import {
   deleteSavedConversation,
   type SavedConversation,
 } from '../../src/services/ai';
+import {
+  startSpeechRecognition,
+  type MobileSpeechErrorCode,
+  type MobileSpeechSession,
+} from '../../src/services/speech';
 import { useTheme } from '../../src/theme/useTheme';
 
 const SPEECH_LANGUAGES: Record<Lang, string> = {
   en: 'en-IN',
   hi: 'hi-IN',
   kn: 'kn-IN',
+};
+
+/** User-facing copy for each way microphone input can fail. */
+const SPEECH_ERROR_COPY: Record<
+  MobileSpeechErrorCode,
+  { titleKey: string; textKey: string }
+> = {
+  unavailable: {
+    titleKey: 'ai.speechUnsupportedTitle',
+    textKey: 'ai.speechUnsupportedText',
+  },
+  'not-allowed': {
+    titleKey: 'ai.speechPermissionTitle',
+    textKey: 'ai.speechPermissionText',
+  },
+  'no-speech': {
+    titleKey: 'ai.speechNoSpeechTitle',
+    textKey: 'ai.speechNoSpeechText',
+  },
+  'audio-capture': {
+    titleKey: 'ai.speechAudioTitle',
+    textKey: 'ai.speechAudioText',
+  },
+  network: {
+    titleKey: 'ai.speechNetworkTitle',
+    textKey: 'ai.speechNetworkText',
+  },
+  'language-not-supported': {
+    titleKey: 'ai.speechLanguageTitle',
+    textKey: 'ai.speechLanguageText',
+  },
+  unknown: {
+    titleKey: 'ai.speechErrorTitle',
+    textKey: 'ai.speechErrorText',
+  },
 };
 
 const LANGS: readonly { id: Lang; label: string }[] = [
@@ -47,10 +87,25 @@ export default function Help() {
   const [sending, setSending] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [savedConversations, setSavedConversations] = useState<SavedConversation[]>([]);
+  const [listening, setListening] = useState(false);
+  const [interimTranscript, setInterimTranscript] = useState('');
+  const [speechNotice, setSpeechNotice] = useState<{
+    titleKey: string;
+    textKey: string;
+  } | null>(null);
 
   const messageIdRef = useRef(0);
   const requestRef = useRef(0);
   const lastSentRef = useRef<string | null>(null);
+  const speechSessionRef = useRef<MobileSpeechSession | null>(null);
+
+  useEffect(
+    () => () => {
+      speechSessionRef.current?.abort();
+      speechSessionRef.current = null;
+    },
+    [],
+  );
 
   const nextMessageId = () => {
     messageIdRef.current += 1;
@@ -134,11 +189,16 @@ export default function Help() {
     if (conversationId) void deleteSavedConversation(conversationId).then(() => refreshSavedConversations()).catch((error: unknown) => console.warn('Could not delete saved conversation', error));
     requestRef.current += 1;
     Speech.stop();
+    speechSessionRef.current?.abort();
+    speechSessionRef.current = null;
     setMessages([]);
     setConversationId(null);
     setQuestion('');
     setErrorKey(null);
     setSending(false);
+    setListening(false);
+    setInterimTranscript('');
+    setSpeechNotice(null);
     lastSentRef.current = null;
   };
 
@@ -146,8 +206,46 @@ export default function Help() {
     void speak(`${t('ai.title')}. ${t('ai.intro')} ${t('ai.noticeText')}`);
   };
 
-  const showMicNotice = () => {
-    Alert.alert(t('ai.micTitle'), t('ai.micText'));
+  const toggleVoiceInput = async () => {
+    if (listening) {
+      speechSessionRef.current?.stop();
+      return;
+    }
+
+    setSpeechNotice(null);
+    setInterimTranscript('');
+
+    const session = await startSpeechRecognition({
+      language: SPEECH_LANGUAGES[settings.language] ?? 'en-IN',
+      handlers: {
+        onStart: () => setListening(true),
+        onTranscript: (transcript, isFinal) => {
+          if (isFinal) {
+            setQuestion((previous) =>
+              previous.trim() === '' ? transcript : `${previous.trim()} ${transcript}`,
+            );
+            setInterimTranscript('');
+          } else {
+            setInterimTranscript(transcript);
+          }
+        },
+        onError: (code) => {
+          const copy = SPEECH_ERROR_COPY[code];
+          setSpeechNotice({ titleKey: copy.titleKey, textKey: copy.textKey });
+          setListening(false);
+        },
+        onEnd: () => {
+          setListening(false);
+          setInterimTranscript('');
+          speechSessionRef.current = null;
+        },
+      },
+    });
+
+    if (session) {
+      speechSessionRef.current = session;
+      setListening(true);
+    }
   };
 
   return (
@@ -281,6 +379,53 @@ export default function Help() {
         </View>
       ) : null}
 
+      {speechNotice ? (
+        <View
+          accessibilityRole="alert"
+          style={{
+            marginTop: 12,
+            borderWidth: 2,
+            borderColor: colors.danger,
+            borderRadius: 14,
+            padding: 14,
+            backgroundColor: colors.surface,
+          }}
+        >
+          <AppText variant="label" style={{ color: colors.danger }}>
+            {t(speechNotice.titleKey)}
+          </AppText>
+          <AppText style={{ marginTop: 4 }}>{t(speechNotice.textKey)}</AppText>
+        </View>
+      ) : null}
+
+      {listening ? (
+        <View
+          accessibilityLiveRegion="polite"
+          style={{
+            marginTop: 12,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 10,
+            padding: 12,
+          }}
+        >
+          <ActivityIndicator color={colors.primary} />
+          <View style={{ flex: 1 }}>
+            <AppText variant="label">{t('ai.listeningTitle')}</AppText>
+            <AppText>{t('ai.listeningText')}</AppText>
+          </View>
+        </View>
+      ) : null}
+
+      {interimTranscript ? (
+        <AppText
+          accessibilityLiveRegion="polite"
+          style={{ marginTop: 8, color: colors.muted }}
+        >
+          {t('ai.heardSoFar')}: {interimTranscript}
+        </AppText>
+      ) : null}
+
       <AppText variant="label" style={{ marginTop: 14 }}>
         {t('ai.inputLabel')}
       </AppText>
@@ -306,7 +451,14 @@ export default function Help() {
           textAlignVertical: 'top',
         }}
       />
-      <BigButton label={t('ai.micLabel')} icon="🎤" variant="secondary" onPress={showMicNotice} />
+      <BigButton
+        label={listening ? t('ai.micStopLabel') : t('ai.micLabel')}
+        icon="🎤"
+        variant="secondary"
+        onPress={() => {
+          void toggleVoiceInput();
+        }}
+      />
       <BigButton
         label={t('ai.send')}
         icon="➤"

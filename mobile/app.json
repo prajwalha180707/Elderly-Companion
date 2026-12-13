@@ -14,7 +14,14 @@
           "enableRemoteNotifications": false
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Elderly Companion uses the microphone only when you tap the voice button, so you can ask a question by speaking.",
+          "speechRecognitionPermission": "Elderly Companion uses speech recognition to turn your spoken question into text."
+        }
+      ]
     ],
     "android": {
       "package": "com.elderlycompanion.app"

@@ -5,10 +5,11 @@
 
   Two independent choices drive the palette:
 
-  1. A colour theme (Teal & Sage, Ocean Blue, Warm Sand, Forest Green). Each
-     theme only redefines the ``--palette-*`` variables, so a theme change can
-     never touch the logo or brand identity — the official Elderly Companion
-     logo is an SVG that carries its own colours.
+  1. A colour theme (Teal & Sage, Ocean Blue, Warm Sand, Forest Green,
+     Black & White, Lavender Calm). Each theme only redefines the
+     ``--palette-*`` variables, so a theme change can never touch the logo or
+     brand identity — the official Elderly Companion logo is an SVG that
+     carries its own colours.
   2. An interface brightness. The ``--ui-dim`` variable is set by the
      accessibility provider and mixes a little black into the *surfaces* only
      (canvas, cards, secondary panels). Text, borders and accents keep their
@@ -171,6 +172,58 @@
   --palette-sage: #a9c9a0;
   --palette-sage-soft: #eaf2e7;
   --palette-focus: #163f1c;
+}
+
+/*
+  Black & White removes every hue. Text, borders and buttons are pure black on
+  white, so the screen stays readable for people who are sensitive to colour or
+  prefer a monochrome interface.
+*/
+[data-theme="black_white"] {
+  --palette-canvas: #ffffff;
+  --palette-surface: #ffffff;
+  --palette-surface-muted: #f2f2f2;
+  --palette-ink: #000000;
+  --palette-muted: #1f1f1f;
+  --palette-line: #000000;
+  --palette-line-strong: #000000;
+  --palette-brand: #000000;
+  --palette-brand-strong: #000000;
+  --palette-brand-ink: #ffffff;
+  --palette-brand-soft: #ffffff;
+  --palette-brand-soft-ink: #000000;
+  --palette-accent: #000000;
+  --palette-accent-strong: #000000;
+  --palette-accent-ink: #ffffff;
+  --palette-accent-soft: #ffffff;
+  --palette-accent-soft-ink: #000000;
+  --palette-sage: #000000;
+  --palette-sage-soft: #f2f2f2;
+  --palette-focus: #000000;
+}
+
+/* Lavender Calm is a quiet, low-saturation alternative to the greens and blues. */
+[data-theme="lavender_calm"] {
+  --palette-canvas: #f7f5fb;
+  --palette-surface: #ffffff;
+  --palette-surface-muted: #f1edf8;
+  --palette-ink: #2b2436;
+  --palette-muted: #50465f;
+  --palette-line: #ded6ea;
+  --palette-line-strong: #a798bf;
+  --palette-brand: #5f4f8a;
+  --palette-brand-strong: #493b6e;
+  --palette-brand-ink: #ffffff;
+  --palette-brand-soft: #efeaf8;
+  --palette-brand-soft-ink: #3c3060;
+  --palette-accent: #493b6e;
+  --palette-accent-strong: #372c54;
+  --palette-accent-ink: #ffffff;
+  --palette-accent-soft: #efeaf8;
+  --palette-accent-soft-ink: #3c3060;
+  --palette-sage: #c5b8da;
+  --palette-sage-soft: #f1edf8;
+  --palette-focus: #372c54;
 }
 
 /*

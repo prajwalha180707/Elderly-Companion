@@ -64,6 +64,10 @@ elderly-companion/
   `My Progress`). Six task definitions are data-driven (`features/practice`), so
   the runner, labels and progress UI are shared. Only task status is written to
   `localStorage`; typed sample values live in component state and are discarded.
+- Digital Learning reads its published localized catalogue from FastAPI. Lesson
+  steps are derived from the existing content; step cards use explicitly
+  labelled illustrations, browser read-aloud selects a matching language voice,
+  and a lesson-scoped API supplies only curated official links.
 - Account screens (`/signin`, `/register`, `/profile`) are connected to the
   FastAPI backend: registration, sign-in, token refresh, profile retrieval and
   editing (full name, date of birth, computed age, gender, phone, language),
@@ -89,6 +93,11 @@ elderly-companion/
 - Screens are composed from `Screen`, `AppText` and `BigButton`. Guided tutorials
   use `GuidedSteps`, which provides device text-to-speech and optional typed
   voice-style commands.
+- Published lessons reuse the same localized catalogue as Web. Their existing
+  numbered instructions become visual step cards, and device read-aloud uses
+  the speech service with play, pause, resume and stop controls. Resource cards
+  launch installed Android applications when possible and fall back to official
+  websites; tutorial illustrations are not represented as genuine screenshots.
 - The Practice Zone (`src/practice`) is embedded in the Learning screen and
   stores only task status in `ec.practice.progress.v1`.
 - Family preferences and a trusted contact are stored locally in
@@ -186,7 +195,7 @@ because stateless JWTs cannot be revoked without a denylist.
 | AI Companion            | Working text chat via backend LLM proxy; EN/HI/KN, context, safety screen | Server-held history, tool actions, per-user quotas |
 | Voice                   | Device TTS for read-aloud; typed chat; mic is an honest preview | STT and multilingual voice conversations |
 | Practice Zone           | Six simulations, three modes, local status      | More topics and optional progress API    |
-| Digital Learning        | Tutorials, course cards, quiz (web), local state| Backend progress and certificates        |
+| Digital Learning        | 8 localized courses / 44 lessons, visual step guides, read-aloud, official lesson links, quizzes and owner-scoped progress | Additional authored content and certificates |
 | Authentication          | Register, login, refresh, `/me`, `/profile` (web + mobile) | Email verification, reset, revocation    |
 | Database                | Unified 28-table schema + Alembic migrations    | Live PostgreSQL verification and backups |
 | Elderly Care            | Backend CRUD + web UI; local mobile reminders   | Mobile server sync and push notifications|

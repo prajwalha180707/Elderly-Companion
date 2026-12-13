@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
@@ -20,6 +21,20 @@ from app.models.learning import (
 )
 from app.models.practice import PracticeAttempt, PracticeSimulation
 from app.services.owned import OwnedService
+
+_NUMBERED_STEP = re.compile(r"^\s*(\d+)\.\s*(.+?)\s*$")
+
+
+def extract_lesson_steps(content: str) -> list[str]:
+    """Read authored numbered steps without changing the saved lesson text."""
+    steps: list[str] = []
+    for line in content.splitlines():
+        match = _NUMBERED_STEP.match(line)
+        if match and int(match.group(1)) == len(steps) + 1:
+            steps.append(match.group(2).strip())
+        elif steps:
+            break
+    return steps
 
 
 class CourseEnrolmentService(OwnedService[CourseEnrolment]):
@@ -191,6 +206,7 @@ def localize_catalogue_record(
 
 __all__ = [
     "CourseEnrolmentService",
+    "extract_lesson_steps",
     "LearningCatalogService",
     "localize_catalogue_record",
     "LessonProgressService",

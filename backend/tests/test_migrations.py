@@ -104,12 +104,24 @@ def test_migration_runs_and_downgrades_on_sqlite(database_url: str) -> None:
         assert tables == EXPECTED_TABLES
         with engine.connect() as connection:
             assert connection.scalar(text("SELECT count(*) FROM learning_categories")) == 8
-            assert connection.scalar(text("SELECT count(*) FROM courses WHERE is_published")) == 5
-            assert connection.scalar(text("SELECT count(*) FROM lessons WHERE is_published")) == 32
+            assert connection.scalar(text("SELECT count(*) FROM courses WHERE is_published")) == 8
+            assert connection.scalar(text("SELECT count(*) FROM lessons WHERE is_published")) == 44
             assert connection.scalar(text("SELECT count(*) FROM practice_simulations WHERE is_published")) == 1
             assert connection.scalar(
                 text("SELECT count(*) FROM lesson_translations WHERE locale IN ('en', 'hi', 'kn')")
-            ) == 96
+            ) == 132
+            # Every one of the eight topics has at least one published course
+            # with published lessons, so no topic card leads to an empty list.
+            assert connection.scalar(
+                text(
+                    "SELECT count(*) FROM learning_categories c "
+                    "WHERE NOT EXISTS (SELECT 1 FROM courses co "
+                    "WHERE co.category_id = c.id AND co.is_published) "
+                    "OR NOT EXISTS (SELECT 1 FROM lessons l "
+                    "JOIN courses co ON co.id = l.course_id "
+                    "WHERE co.category_id = c.id AND co.is_published AND l.is_published)"
+                )
+            ) == 0
     finally:
         engine.dispose()
 
@@ -149,6 +161,9 @@ def test_postgresql_ddl_is_generated_offline(monkeypatch) -> None:
     assert "uq_lesson_translation_locale" in sql
     assert "ON DELETE CASCADE" in sql
     assert "DATE" in sql
+    # The accessibility migration accepts all six interface themes.
+    assert "'black_white'" in sql
+    assert "'lavender_calm'" in sql
     # Migrations publish authored learning content only; they never create
     # demonstration accounts, doctors, conversations or user progress.
     data_inserts = [

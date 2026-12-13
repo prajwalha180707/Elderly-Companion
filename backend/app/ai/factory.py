@@ -1,10 +1,13 @@
 """Provider selection.
 
 ``AI_PROVIDER`` chooses the integration and ``AI_BASE_URL`` points at any
-OpenAI-compatible ``/chat/completions`` service. A missing key raises a 503
-``ai_not_configured`` error at request time (never a fabricated answer), so the
-health endpoints and the rest of the API keep working while the assistant is
-unconfigured.
+OpenAI-compatible ``/chat/completions`` service. Google Gemini is supported
+through its OpenAI-compatible endpoint
+(``https://generativelanguage.googleapis.com/v1beta/openai``), so it needs no
+separate SDK; ``gemini`` is accepted as an alias for that integration. A missing
+key raises a 503 ``ai_not_configured`` error at request time (never a fabricated
+answer), so the health endpoints and the rest of the API keep working while the
+assistant is unconfigured.
 """
 
 from app.ai.openai_compatible import OpenAICompatibleProvider
@@ -12,7 +15,7 @@ from app.ai.provider import ChatProvider
 from app.core.config import Settings
 from app.core.exceptions import AppError
 
-SUPPORTED_PROVIDERS = frozenset({"openai", "openai_compatible"})
+SUPPORTED_PROVIDERS = frozenset({"openai", "openai_compatible", "gemini"})
 
 NOT_CONFIGURED_MESSAGE = (
     "The AI assistant is not configured on this server yet. "

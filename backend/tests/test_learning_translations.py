@@ -13,6 +13,7 @@ from app.models.learning import (
     Lesson,
     LessonTranslation,
 )
+from app.services.learning import extract_lesson_steps
 
 
 def _create_catalogue(db_session):
@@ -87,10 +88,58 @@ def test_catalogue_api_returns_requested_language(
     lesson = lessons.json()[0]
     assert lesson["title"] == lesson_title
     assert lesson["content"] == lesson_content
+    assert lesson["steps"] == []
     for record in (categories.json()[0], courses.json()[0], lesson):
         assert record["requested_locale"] == locale
         assert record["resolved_locale"] == locale
         assert record["is_fallback"] is False
+
+
+@pytest.mark.parametrize(
+    ("heading", "instruction"),
+    [
+        ("Steps:", "Open Contacts and choose Add contact."),
+        ("कदम:", "Contacts खोलें और Add contact चुनें।"),
+        ("ಹಂತಗಳು:", "Contacts ತೆರೆಯಿರಿ ಮತ್ತು Add contact ಆಯ್ಕೆಮಾಡಿ."),
+    ],
+)
+def test_extract_lesson_steps_preserves_localized_numbered_instructions(heading, instruction):
+    content = f"Introduction.\n\n{heading}\n1. {instruction}\n2. Save the change.\n\nExample: Check it."
+    assert extract_lesson_steps(content) == [instruction, "Save the change."]
+
+
+def test_learning_resources_are_localized_and_limited_to_relevant_lessons(client):
+    for locale, expected_name, expected_description in [
+        ("en", "WhatsApp", "Official messaging"),
+        ("hi", "WhatsApp", "आधिकारिक संदेश"),
+        ("kn", "WhatsApp", "ಅಧಿಕೃತ ಸಂದೇಶ"),
+    ]:
+        response = client.get(
+            "/api/v1/learning/resources",
+            params={
+                "course_slug": "whatsapp-mastery",
+                "lesson_slug": "send-a-message",
+                "locale": locale,
+            },
+        )
+        assert response.status_code == 200
+        assert len(response.json()) == 1
+        resource = response.json()[0]
+        assert resource["name"] == expected_name
+        assert expected_description in resource["description"]
+        assert resource["play_store_url"] == (
+            "https://play.google.com/store/apps/details?id=com.whatsapp"
+        )
+
+    unrelated = client.get(
+        "/api/v1/learning/resources",
+        params={
+            "course_slug": "banking-awareness",
+            "lesson_slug": "understand-your-bank-account",
+        },
+    )
+    assert unrelated.status_code == 200
+    assert unrelated.json() == []
 
 
 def test_catalogue_api_uses_english_then_canonical_fallback(client, db_session):

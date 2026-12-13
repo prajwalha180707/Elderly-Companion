@@ -22,7 +22,7 @@ type ThemePickerProps = {
 };
 
 /**
- * Colour preview picker for the four interface themes.
+ * Colour preview picker for the six interface themes.
  *
  * Every option carries its own `data-theme` attribute, so the swatch renders
  * that theme's real palette through the shared CSS variables instead of a

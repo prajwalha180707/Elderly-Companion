@@ -238,6 +238,16 @@ def test_preferences_defaults_update_and_validation(client: TestClient) -> None:
         == 422
     )
 
+    # Both of the themes added for calmer and monochrome interfaces are accepted.
+    for theme in ("black_white", "lavender_calm"):
+        response = client.patch(
+            "/api/v1/profile/preferences",
+            headers=headers(token),
+            json={"theme": theme},
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["theme"] == theme
+
 
 def test_private_endpoints_require_authentication(client: TestClient) -> None:
     for path in (

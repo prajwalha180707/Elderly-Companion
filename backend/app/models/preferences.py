@@ -24,7 +24,20 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
     from app.models.user import User
 
 #: Colour themes an account can pick. Teal & Sage is the official default.
-THEMES = ("teal_sage", "ocean_blue", "warm_sand", "forest_green")
+THEMES = (
+    "teal_sage",
+    "ocean_blue",
+    "warm_sand",
+    "forest_green",
+    "black_white",
+    "lavender_calm",
+)
+
+#: SQL snippet listing every accepted theme, kept next to :data:`THEMES`.
+THEME_CHECK_SQL = (
+    "theme IN ('teal_sage', 'ocean_blue', 'warm_sand', 'forest_green', "
+    "'black_white', 'lavender_calm')"
+)
 
 #: Percentage bounds for the two adjustable scales.
 TEXT_SCALE_MIN, TEXT_SCALE_MAX, TEXT_SCALE_STEP = 80, 150, 5
@@ -46,7 +59,7 @@ class UserPreference(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             name="text_scale_range",
         ),
         CheckConstraint(
-            "theme IN ('teal_sage', 'ocean_blue', 'warm_sand', 'forest_green')",
+            THEME_CHECK_SQL,
             name="theme_valid",
         ),
         CheckConstraint(

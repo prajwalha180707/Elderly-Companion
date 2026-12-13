@@ -30,6 +30,8 @@ const THEME_OPTIONS: readonly { value: Theme; labelKey: TranslationKey }[] = [
   { value: 'ocean_blue', labelKey: 'settings.themeOceanBlue' },
   { value: 'warm_sand', labelKey: 'settings.themeWarmSand' },
   { value: 'forest_green', labelKey: 'settings.themeForestGreen' },
+  { value: 'black_white', labelKey: 'settings.themeBlackWhite' },
+  { value: 'lavender_calm', labelKey: 'settings.themeLavenderCalm' },
 ];
 
 const CONTRAST_OPTIONS: readonly { value: Contrast; labelKey: TranslationKey }[] = [

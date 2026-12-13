@@ -1,134 +1,48 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { FormNotice } from '../../components/ui/FormNotice';
 import { useTranslation } from '../../hooks/useTranslation';
 import type { TranslationKey } from '../../i18n';
 import type { LearningPracticeScore } from './useLearningProgress';
+import { SAFETY_QUIZ, type QuizQuestion } from './quizBank';
 
-const QUESTIONS = [
-  {
-    keys: {
-      title: 'learning.quiz.fraudCall.title',
-      question: 'learning.quiz.fraudCall.question',
-      options: [
-        'learning.quiz.fraudCall.option1',
-        'learning.quiz.fraudCall.option2',
-        'learning.quiz.fraudCall.option3',
-      ],
-      explanation: 'learning.quiz.fraudCall.explanation',
-    },
-    correct: 2,
-  },
-  {
-    keys: {
-      title: 'learning.quiz.otp.title',
-      question: 'learning.quiz.otp.question',
-      options: [
-        'learning.quiz.otp.option1',
-        'learning.quiz.otp.option2',
-        'learning.quiz.otp.option3',
-      ],
-      explanation: 'learning.quiz.otp.explanation',
-    },
-    correct: 1,
-  },
-  {
-    keys: {
-      title: 'learning.quiz.upi.title',
-      question: 'learning.quiz.upi.question',
-      options: [
-        'learning.quiz.upi.option1',
-        'learning.quiz.upi.option2',
-        'learning.quiz.upi.option3',
-      ],
-      explanation: 'learning.quiz.upi.explanation',
-    },
-    correct: 0,
-  },
-  {
-    keys: {
-      title: 'learning.quiz.fakeLink.title',
-      question: 'learning.quiz.fakeLink.question',
-      options: [
-        'learning.quiz.fakeLink.option1',
-        'learning.quiz.fakeLink.option2',
-        'learning.quiz.fakeLink.option3',
-      ],
-      explanation: 'learning.quiz.fakeLink.explanation',
-    },
-    correct: 2,
-  },
-  {
-    keys: {
-      title: 'learning.quiz.whatsapp.title',
-      question: 'learning.quiz.whatsapp.question',
-      options: [
-        'learning.quiz.whatsapp.option1',
-        'learning.quiz.whatsapp.option2',
-        'learning.quiz.whatsapp.option3',
-      ],
-      explanation: 'learning.quiz.whatsapp.explanation',
-    },
-    correct: 1,
-  },
-  {
-    keys: {
-      title: 'learning.quiz.browsing.title',
-      question: 'learning.quiz.browsing.question',
-      options: [
-        'learning.quiz.browsing.option1',
-        'learning.quiz.browsing.option2',
-        'learning.quiz.browsing.option3',
-      ],
-      explanation: 'learning.quiz.browsing.explanation',
-    },
-    correct: 0,
-  },
-  {
-    keys: {
-      title: 'learning.quiz.banking.title',
-      question: 'learning.quiz.banking.question',
-      options: [
-        'learning.quiz.banking.option1',
-        'learning.quiz.banking.option2',
-        'learning.quiz.banking.option3',
-      ],
-      explanation: 'learning.quiz.banking.explanation',
-    },
-    correct: 1,
-  },
-] as const satisfies readonly {
-  keys: {
-    title: TranslationKey;
-    question: TranslationKey;
-    options: readonly [TranslationKey, TranslationKey, TranslationKey];
-    explanation: TranslationKey;
-  };
-  correct: number;
-}[];
+export type { QuizQuestion } from './quizBank';
 
 export function QuestionPractice({
+  questions = SAFETY_QUIZ,
+  titleKey = 'learning.quiz.title',
+  disclaimerKey = 'learning.quiz.disclaimer',
   scores,
   saving,
   actionError,
   onSaveScore,
 }: {
+  questions?: readonly QuizQuestion[];
+  titleKey?: TranslationKey;
+  disclaimerKey?: TranslationKey;
   scores: LearningPracticeScore[];
   saving: boolean;
   actionError: boolean;
   onSaveScore: (score: number) => Promise<boolean>;
 }) {
   const { t } = useTranslation();
+  const autoId = useId();
+  const titleId = `${autoId}-title`;
+  const resultId = `${autoId}-result`;
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<number[]>([]);
   const [result, setResult] = useState<number | null>(null);
   const [saveError, setSaveError] = useState(false);
-  const question = QUESTIONS[index] ?? QUESTIONS[0];
+  const question = questions[index] ?? questions[0];
   const answer = answers[index];
-  const isCorrect = answer === question.correct;
-  const correctCount = QUESTIONS.filter(
+  const isCorrect = answer === question?.correct;
+  const correctCount = questions.filter(
     (item, questionIndex) => answers[questionIndex] === item.correct,
   ).length;
+
+  if (!question) {
+    return null;
+  }
 
   function chooseAnswer(optionIndex: number) {
     setAnswers((current) => {
@@ -141,12 +55,12 @@ export function QuestionPractice({
 
   async function advance() {
     if (answer === undefined || saving) return;
-    if (index < QUESTIONS.length - 1) {
+    if (index < questions.length - 1) {
       setIndex((current) => current + 1);
       return;
     }
 
-    const score = Math.round((correctCount / QUESTIONS.length) * 100);
+    const score = Math.round((correctCount / questions.length) * 100);
     setSaveError(false);
     if (await onSaveScore(score)) setResult(score);
     else setSaveError(true);
@@ -161,14 +75,14 @@ export function QuestionPractice({
 
   if (result !== null) {
     return (
-      <section aria-labelledby="learning-quiz-result" className="flex flex-col gap-4">
-        <h3 id="learning-quiz-result" className="text-xl font-bold text-ink">
+      <section aria-labelledby={resultId} className="flex flex-col gap-4">
+        <h3 id={resultId} className="text-xl font-bold text-ink">
           {t('learning.quiz.resultTitle')}
         </h3>
         <p role="status" className="text-lg font-semibold text-ink">
           {t('learning.quiz.result', {
             correct: correctCount,
-            total: QUESTIONS.length,
+            total: questions.length,
             score: result,
           })}
         </p>
@@ -185,17 +99,17 @@ export function QuestionPractice({
   }
 
   return (
-    <section aria-labelledby="learning-quiz-title" className="flex flex-col gap-4">
+    <section aria-labelledby={titleId} className="flex flex-col gap-4">
       <div>
-        <h3 id="learning-quiz-title" className="text-xl font-bold text-ink">
-          {t('learning.quiz.title')}
+        <h3 id={titleId} className="text-xl font-bold text-ink">
+          {t(titleKey)}
         </h3>
-        <p className="mt-1 text-base text-muted">{t('learning.quiz.disclaimer')}</p>
+        <p className="mt-1 text-base text-muted">{t(disclaimerKey)}</p>
       </div>
       <p className="text-base font-semibold text-muted">
         {t('learning.quiz.questionNumber', {
           current: index + 1,
-          total: QUESTIONS.length,
+          total: questions.length,
         })}
       </p>
       <p className="text-lg font-bold text-ink">{t(question.keys.title)}</p>
@@ -209,7 +123,7 @@ export function QuestionPractice({
           >
             <input
               type="radio"
-              name={`learning-quiz-${index}`}
+              name={`${autoId}-question-${index}`}
               checked={answer === optionIndex}
               onChange={() => chooseAnswer(optionIndex)}
               className="h-5 w-5 accent-accent"
@@ -235,7 +149,7 @@ export function QuestionPractice({
       <Button disabled={answer === undefined || saving} onClick={() => void advance()}>
         {saving
           ? t('learning.quiz.saving')
-          : index === QUESTIONS.length - 1
+          : index === questions.length - 1
             ? t('learning.quiz.finish')
             : t('learning.quiz.next')}
       </Button>

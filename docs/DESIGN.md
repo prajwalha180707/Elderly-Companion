@@ -44,10 +44,11 @@ label.
 
 ### Theme colour
 
-Alongside Teal & Sage, three extra themes are offered as a personalization
-preference: **Ocean Blue**, **Warm Sand** and **Forest Green**. Every theme
-defines the same semantic tokens, so no component contains a theme-specific
-colour.
+Alongside Teal & Sage, five extra themes are offered as a personalization
+preference: **Ocean Blue**, **Warm Sand**, **Forest Green**, **Black & White**
+(a deliberately monochrome palette for people who prefer no colour) and
+**Lavender Calm** (a low-saturation calm palette). Every theme defines the same
+semantic tokens, so no component contains a theme-specific colour.
 
 - **Web:** each theme redefines the `--palette-*` variables under
   `[data-theme="<name>"]`. A single unlayered `:root` block maps them onto the

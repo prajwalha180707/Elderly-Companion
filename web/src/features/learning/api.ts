@@ -38,9 +38,21 @@ export type LearningLesson = LocalizedRecord & {
   title: string;
   summary: string | null;
   content: string;
+  steps: string[];
   estimated_minutes: number;
   sort_order: number;
   is_published: boolean;
+};
+
+export type LearningResource = {
+  name: string;
+  kind: 'application' | 'website';
+  icon: string;
+  description: string;
+  app_url: string | null;
+  website_url: string | null;
+  play_store_url: string | null;
+  android_package: string | null;
 };
 
 export type CourseEnrolment = {
@@ -143,9 +155,25 @@ function isLearningLesson(value: unknown): value is LearningLesson {
     typeof value.title === 'string' &&
     hasNullableString(value.summary) &&
     typeof value.content === 'string' &&
+    Array.isArray(value.steps) &&
+    value.steps.every((step) => typeof step === 'string') &&
     typeof value.estimated_minutes === 'number' &&
     typeof value.sort_order === 'number' &&
     typeof value.is_published === 'boolean'
+  );
+}
+
+function isLearningResource(value: unknown): value is LearningResource {
+  return (
+    isRecord(value) &&
+    typeof value.name === 'string' &&
+    (value.kind === 'application' || value.kind === 'website') &&
+    typeof value.icon === 'string' &&
+    typeof value.description === 'string' &&
+    hasNullableString(value.app_url) &&
+    hasNullableString(value.website_url) &&
+    hasNullableString(value.play_store_url) &&
+    hasNullableString(value.android_package)
   );
 }
 
@@ -188,6 +216,25 @@ export function listLearningLessons(
     locale,
     isLearningLesson,
   );
+}
+
+export async function listLessonResources(
+  courseSlug: string,
+  lessonSlug: string,
+  locale: LearningLocale,
+): Promise<LearningResource[]> {
+  const query = new URLSearchParams({
+    course_slug: courseSlug,
+    lesson_slug: lessonSlug,
+    locale,
+  });
+  const result = await authorizedRequest<unknown>(`/learning/resources?${query}`);
+  if (!Array.isArray(result) || !result.every(isLearningResource)) {
+    throw new ApiError('The lesson resources response was invalid.', {
+      code: 'invalid_response',
+    });
+  }
+  return result;
 }
 
 function isCourseEnrolment(value: unknown): value is CourseEnrolment {
